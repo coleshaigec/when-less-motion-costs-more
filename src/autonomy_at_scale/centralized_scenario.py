@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import resource
-from dataclasses import asdict
-from math import log
+from dataclasses import asdict, dataclass, fields
+from itertools import chain
+from math import isfinite, log
 from pathlib import Path
 from time import perf_counter
 from typing import TYPE_CHECKING
@@ -16,7 +17,12 @@ from autonomy_at_scale.decentralized import Decentralized
 from autonomy_at_scale.facility import build_facility
 from autonomy_at_scale.information import ErlangLatency
 from autonomy_at_scale.parking import Parking, initial_parking
-from autonomy_at_scale.pedestrian_trips import PedestrianTrips, Workforce
+from autonomy_at_scale.pedestrian_trips import (
+    DepartureRates,
+    Modulation,
+    PedestrianTrips,
+    Workforce,
+)
 from autonomy_at_scale.persistence import RunRecorder
 from autonomy_at_scale.production import Job, Leg, Operation, Production
 from autonomy_at_scale.production_economics import Economics, ErlangService, TransportEstimate
@@ -39,6 +45,33 @@ if TYPE_CHECKING:
 RATE_LOW, RATE_HIGH = 1 / 250, 1 / 150
 
 
+INITIAL_STATES = ("empty", "balanced-wip-v1")
+PEDESTRIAN_CONDITIONS = ("nominal", "no-trips")
+
+
+@dataclass(frozen=True, slots=True)
+class OperatingCondition:
+    arrival_multiplier: float = 1.0
+    pedestrian: str = "nominal"
+    latency_shape: int = 2
+    latency_mean: float = 1.0
+    initial_state: str = "empty"
+    rush_fraction: float = 0.0
+    rush_compression: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not isfinite(self.arrival_multiplier) or self.arrival_multiplier <= 0:
+            raise ValueError("arrival multiplier must be positive and finite")
+        if self.pedestrian not in PEDESTRIAN_CONDITIONS or self.initial_state not in INITIAL_STATES:
+            raise ValueError("unknown pedestrian or initial-state condition")
+        if not 0 <= self.rush_fraction <= 1 or not 0 < self.rush_compression <= 1:
+            raise ValueError("invalid rush fraction or deadline compression")
+        ErlangLatency(self.latency_shape, self.latency_mean)
+
+    def arrival_rates(self) -> tuple[float, float]:
+        return self.arrival_multiplier * RATE_LOW, self.arrival_multiplier * RATE_HIGH
+
+
 class Workday(CentralEngine):
     arrivals: Iterator[Job] | None = None
 
@@ -55,14 +88,21 @@ class Workday(CentralEngine):
 
 
 def run(
-    output: Path, archive: Path, *, horizon: float, seed: int, architecture: str = "centralized"
+    output: Path,
+    archive: Path,
+    *,
+    horizon: float,
+    seed: int,
+    architecture: str = "centralized",
+    condition: OperatingCondition = OperatingCondition(),
+    run_id: str | None = None,
 ) -> dict:
     if architecture not in ("centralized", "decentralized"):
         raise ValueError("unknown coordination architecture")
     facility = build_facility()
     catalogue = RouteCatalogue.load(archive, facility)
     config = Configuration()
-    communication = ErlangLatency(2, 1.0)
+    communication = ErlangLatency(condition.latency_shape, condition.latency_mean)
     operation = ErlangService(2, 1 / 6)
     handling = ErlangService(2, 1)
     economics = Economics(log(2) / 60, 4, 0.5)
@@ -80,6 +120,21 @@ def run(
         ("r/B/dock2", "r/receiving/dock2"),
     )
     assert all(source in docks and target in docks for source, target in flows)
+    initial_routes = (
+        (
+            (Leg(*flows[0]), Operation(flows[0][1], operation)),
+            (Leg(*flows[3]), Operation(flows[3][1], operation)),
+            (Operation("r/B/dock2", operation),),
+        )
+        if condition.initial_state == "balanced-wip-v1"
+        else ()
+    )
+    rates = (
+        DepartureRates()
+        if condition.pedestrian == "nominal"
+        else DepartureRates(**{field.name: 0.0 for field in fields(DepartureRates)})
+    )
+    workforce = Workforce()
     configuration = {
         "seed": seed,
         "architecture": architecture,
@@ -89,7 +144,12 @@ def run(
         "flows": [list(flow) for flow in flows],
         "policy": asdict(config),
         "communications": asdict(communication),
-        "arrival_rates": [RATE_LOW, RATE_HIGH],
+        "arrival_rates": list(condition.arrival_rates()),
+        "condition": asdict(condition),
+        "initial_orders": [[asdict(step) for step in route] for route in initial_routes],
+        "pedestrian_rates": asdict(rates),
+        "pedestrian_modulation": asdict(Modulation()),
+        "workforce_initial": dict(workforce.counts),
         "modulation_rates": [1 / 600, 1 / 900],
         "holding": 1.0,
         "lateness_weight": 2.0,
@@ -103,7 +163,7 @@ def run(
     }
     recorder = RunRecorder(
         output,
-        run_id=f"{architecture}-{seed}-{horizon:g}",
+        run_id=run_id or f"{architecture}-{seed}-{horizon:g}",
         root_seed=seed,
         facility_id="accepted",
         configuration=configuration,
@@ -123,7 +183,7 @@ def run(
     )
     start = perf_counter()
     engine = Workday(horizon, facility, root_seed=seed, recorder=recorder)
-    engine.attach_workforce(PedestrianTrips(facility), Workforce())
+    engine.attach_workforce(PedestrianTrips(facility, rates=rates), workforce)
     fleet = Fleet(
         engine,
         facility.robot,
@@ -174,18 +234,32 @@ def run(
     )
     arrivals = iter_arrivals(
         modulation,
-        IntensityVector([RATE_LOW, RATE_HIGH]),
+        IntensityVector(condition.arrival_rates()),
         make_rng(seed, "p3.3.fixture.production.arrival"),
     )
 
     def jobs():
         for i, time in enumerate(arrivals):
             origin, target = flows[i % len(flows)]
+            rush = (
+                make_rng(seed, "experiment.order.rush", (i,)).random() < condition.rush_fraction
+                if condition.rush_fraction
+                else False
+            )
+            allowance = 2 * condition.rush_compression if rush else 2
             yield model.synthetic_job(
-                i, time, 1, 2, (Leg(origin, target), Operation(target, operation)), 2
+                i + len(initial_routes),
+                time,
+                1,
+                2,
+                (Leg(origin, target), Operation(target, operation)),
+                allowance,
             )
 
-    engine.arrivals = jobs()
+    engine.arrivals = chain(
+        (model.synthetic_job(i, 0, 1, 2, route, 2) for i, route in enumerate(initial_routes)),
+        jobs(),
+    )
     engine.next_release()
     engine.run()
     distance = model.distance_by_robot()
@@ -195,6 +269,11 @@ def run(
         "host_seconds": perf_counter() - start,
         "jobs_released": model.released,
         "jobs_completed": model.completed,
+        "initial_wip": len(initial_routes),
+        "initial_transport": sum(isinstance(route[0], Leg) for route in initial_routes),
+        "terminal_wip": model.wip,
+        "terminal_transport": len(model._requests),
+        "transport_completed": controller.stats["transport_completed"],
         "transport_released": model._next_request,
         "violations": model.violations,
         "costs": asdict(model.costs()),
