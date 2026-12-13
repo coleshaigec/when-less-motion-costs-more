@@ -13,6 +13,7 @@ import resource
 import shutil
 import subprocess
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import asdict
 from pathlib import Path
 from statistics import mean, median, stdev
@@ -24,7 +25,6 @@ import matplotlib
 matplotlib.use("Agg")
 import pyarrow as pa
 import pyarrow.parquet as pq
-from experiment1 import pairing, reconstruct
 from matplotlib import pyplot as plt
 from shapely import from_wkb, unary_union
 from shapely.geometry import LineString, Point
@@ -40,6 +40,12 @@ from autonomy_at_scale.random_streams import make_rng
 from autonomy_at_scale.route_catalogue import RouteCatalogue
 from autonomy_at_scale.visual_replay import load_run
 from autonomy_at_scale.workload import offered_workload
+
+# Keep the standalone script entry point used by the campaign reproduction command.
+if __package__:
+    from .experiment1 import pairing, reconstruct
+else:
+    from experiment1 import pairing, reconstruct
 
 ROOT = Path(__file__).resolve().parents[1]
 HORIZON = 28_800
@@ -68,7 +74,7 @@ def canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
-def summarize(values: list[float]) -> dict[str, float | int | None]:
+def summarize(values: Sequence[float]) -> dict[str, float | int | None]:
     if not values:
         return {
             "n": 0,

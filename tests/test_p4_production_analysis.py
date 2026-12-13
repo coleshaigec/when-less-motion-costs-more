@@ -2,7 +2,7 @@ import hashlib
 import json
 
 import pytest
-from p4_production import (
+from analysis.p4_production import (
     _bins_for_intervals,
     _cumulative,
     _deserialize_analysis_extra,
@@ -21,9 +21,7 @@ from p4_production import (
 def test_paired_estimator_uses_replication_level_differences_and_sample_sd():
     centralized = [100, 90, 110]
     decentralized = [120, 80, 140]
-    differences = [
-        d - c for c, d in zip(centralized, decentralized, strict=True)
-    ]
+    differences = [d - c for c, d in zip(centralized, decentralized, strict=True)]
 
     estimate = summarize(differences)
 
@@ -140,9 +138,7 @@ def test_run_checkpoint_is_bound_to_its_manifest_record(tmp_path):
     payload = {
         "run_id": record["run_id"],
         "record_sha256": hashlib.sha256(
-            json.dumps(
-                record, sort_keys=True, separators=(",", ":"), allow_nan=False
-            ).encode()
+            json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
         ).hexdigest(),
         "metric": {"run_id": record["run_id"]},
         "temporal": [],

@@ -13,6 +13,7 @@ from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties, findfont
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.typing import LineStyleType
 from shapely.affinity import rotate
 from shapely.geometry import MultiLineString, Point
 from shapely.ops import nearest_points
@@ -243,7 +244,7 @@ def render_facility_schematic(
     def area(geometry, color, gid, *, border="none"):
         _polygon(ax, rotate(geometry, 90, origin=(north / 2, north / 2)), color, gid, border=border)
 
-    def lines(segments, color, weight, gid, *, style="solid", layer=3):
+    def lines(segments, color, weight, gid, *, style: LineStyleType = "solid", layer=3):
         collection = LineCollection(
             [[turn(*a), turn(*b)] for a, b in segments],
             colors=color,
@@ -325,14 +326,16 @@ def render_facility_schematic(
     for station in facility.destinations:
         area(station.footprint, "#f3f3f0", f"destination-{station.identifier}", border="#808080")
         x, y = turn(*station.reference)
-        label = station.identifier if station.identifier in {"A", "B", "C", "D"} else station.name
+        station_label = (
+            station.identifier if station.identifier in {"A", "B", "C", "D"} else station.name
+        )
         if station.identifier in {"receiving", "dispatch", "break_room", "staff_entrance"}:
             sx0, _, sx1, _ = station.footprint.bounds
             y = sx0 - 1.9 if station.identifier in {"receiving", "dispatch"} else sx1 + 1.9
         ax.text(
             x,
             y,
-            label,
+            station_label,
             fontproperties=font,
             color=_INK,
             ha="center",

@@ -122,7 +122,7 @@ docker run --rm --platform linux/amd64 --network none --read-only \
   -e MPLCONFIGDIR=/tmp/matplotlib \
   -e XDG_CACHE_HOME=/tmp/cache \
   -e P4_ANALYSIS_IMAGE_ID=sha256:06733fdab6ade6cbee45a987d6254631f55c73abec3a211938e5a27d9bd825d7 \
-  -e PYTHONPATH=/audit/src:/audit/analysis \
+  -e PYTHONPATH=/audit/src \
   me570:p4-production \
   /opt/venv/bin/python -m pytest -p no:cacheprovider -q \
   tests/test_p4_production_analysis.py

@@ -414,8 +414,14 @@ class Fleet:
         reason: str | None = None,
     ) -> None:
         if outcome in {
-            "admitted", "denied", "cleared", "stopped", "resumed",
-            "handling_complete", "resource_changed", "persistent_cycle",
+            "admitted",
+            "denied",
+            "cleared",
+            "stopped",
+            "resumed",
+            "handling_complete",
+            "resource_changed",
+            "persistent_cycle",
         }:
             self._cycle_event_history.append(
                 {
@@ -860,9 +866,7 @@ class Fleet:
                     "blocked_since": state.since if state else None,
                     "requested": {
                         "edge": edge,
-                        "resource": (
-                            "narrow" if edge in self.narrow else None
-                        ),
+                        "resource": ("narrow" if edge in self.narrow else None),
                         "infrastructure": edge_info.infrastructure if edge_info else None,
                         "status": state.outcome.status if state else None,
                         "pedestrians": state.outcome.pedestrians if state else (),
@@ -890,9 +894,7 @@ class Fleet:
         holds = []
         for robot, agent in sorted(agents.items()):
             hold = getattr(agent, "hold", None)
-            if hold is not None and (
-                robot in self._cycle or hold.gate.predecessor in self._cycle
-            ):
+            if hold is not None and (robot in self._cycle or hold.gate.predecessor in self._cycle):
                 holds.append(
                     {
                         "robot": robot,

@@ -14,6 +14,7 @@ COPY src/autonomy_at_scale/ src/autonomy_at_scale/
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked
 
 COPY Makefile ./
+COPY analysis/*.py analysis/
 COPY tests/ tests/
 RUN mkdir outputs
 

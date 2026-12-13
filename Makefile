@@ -33,7 +33,7 @@ typecheck:
 	pyright --pythonpath "$(UV_PROJECT_ENVIRONMENT)/bin/python"
 
 test:
-	pytest
+	python -m pytest
 
 verify:
 	ruff format --check .
