@@ -8,19 +8,19 @@ The platform couples online economic planning with discrete-event simulation. Bo
 
 ## Quick start
 
-Run the following from the repository root with Python 3.12 and `uv` on Linux or macOS.
+From the repository root, run with GNU Make, Python 3.12, and `uv` on Linux or macOS.
 
 ```sh
-uv sync --locked
-demo=$(mktemp -d outputs/demo.XXXXXX)
-uv run --locked python -m autonomy_at_scale.route_catalogue "$demo/catalogue.npz"
-uv run --locked python -m autonomy_at_scale.centralized_scenario \
-    "$demo/run" "$demo/catalogue.npz" --architecture centralized --seed 570 --horizon 300
-uv run --locked python -m autonomy_at_scale.render_run \
-    --run-dir "$demo/run" --output "$demo/frame.png" --time 120
+make demo
 ```
 
-Open `$demo/frame.png` to view the facility and agents at simulation time 120 s. Inspect `$demo/run/central-summary.json` for resolved settings, order and transport counts, fleet activity, and cost components. The scenario also accepts `--architecture decentralized`.
+The target uses the locked Python environment, builds a route catalogue, runs 420 simulated seconds with centralized planning and a fixed seed, then renders a roughly 14-second animation headlessly. It writes a new `outputs/demo/run-*` directory on every invocation and prints the exact animation path. Open `fleet.mp4` or `fleet.gif` in a media player or browser. The run directory also contains `telemetry/central-summary.json` and the recorded JSON and Parquet files.
+
+```sh
+make demo DEMO_ARCH=decentralized DEMO_SEED=42 DEMO_HORIZON=90 DEMO_OUTPUT=outputs/demo-d
+```
+
+`DEMO_HORIZON` accepts up to 600 simulated seconds and `DEMO_OUTPUT` sets the parent directory for new runs. `DEMO_FORMAT=auto` uses MP4 when FFmpeg is on `PATH` and GIF otherwise. Set `DEMO_FORMAT=gif` to use the locked Python dependencies alone, or `DEMO_FORMAT=mp4` to require FFmpeg with H.264 encoding.
 
 ## Simulation environment
 

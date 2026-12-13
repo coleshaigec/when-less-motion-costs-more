@@ -3,11 +3,19 @@
 export DEV_UID := $(shell id -u)
 export DEV_GID := $(shell id -g)
 
-.PHONY: help build shell format lint typecheck test verify
+demo: export DEMO_ARCH ?= centralized
+demo: export DEMO_SEED ?= 16956369216783012111
+demo: export DEMO_HORIZON ?= 420
+demo: export DEMO_OUTPUT ?= outputs/demo
+demo: export DEMO_FORMAT ?= auto
+
+.PHONY: help demo build shell format lint typecheck test verify
 
 help:
 	@printf '%s\n' \
 		'make help       List available targets' \
+		'make demo       Run a short fleet simulation and render an animation' \
+		'                Overrides: DEMO_ARCH, DEMO_SEED, DEMO_HORIZON, DEMO_OUTPUT, DEMO_FORMAT' \
 		'make build      Build the development image' \
 		'make shell      Open a Bash shell in the development container' \
 		'make format     Apply Ruff formatting to source and tests' \
@@ -15,6 +23,9 @@ help:
 		'make typecheck  Run Pyright' \
 		'make test       Run pytest' \
 		'make verify     Check formatting, lint, types, and tests'
+
+demo:
+	uv run --locked --no-dev python scripts/demo.py
 
 build:
 	docker compose build dev
