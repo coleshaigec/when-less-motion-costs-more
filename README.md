@@ -22,6 +22,17 @@ make demo DEMO_ARCH=decentralized DEMO_SEED=42 DEMO_HORIZON=90 DEMO_OUTPUT=outpu
 
 `DEMO_HORIZON` accepts up to 600 simulated seconds and `DEMO_OUTPUT` sets the parent directory for new runs. `DEMO_FORMAT=auto` uses MP4 when FFmpeg is on `PATH` and GIF otherwise. Set `DEMO_FORMAT=gif` to use the locked Python dependencies alone, or `DEMO_FORMAT=mp4` to require FFmpeg with H.264 encoding.
 
+### Docker quick start
+
+With Docker running, build the runtime once and launch the same demonstration.
+
+```sh
+make image
+make demo-container
+```
+
+The runtime includes Python 3.12 and FFmpeg, so the default container run writes `fleet.mp4`. All `DEMO_*` overrides apply. The container is removed after the demo, and the animation, summary, and telemetry remain under the host's `DEMO_OUTPUT`. Set `IMAGE=your-tag` on both commands to use a different local image reference. [Runtime and direct CLI usage](docs/runtime.md)
+
 ## Simulation environment
 
 - **Ongoing production and transport.** Orders arrive throughout a simulated shift. The production model supports routes with workstation operations and transport legs. The study uses six recurring flow templates with one transport leg and one operation per incoming order, Erlang service times, and arrivals from a two-state Markov-modulated Poisson process.

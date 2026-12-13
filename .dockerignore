@@ -5,6 +5,8 @@
 !uv.lock
 !README.md
 !Makefile
+!scripts/
+!scripts/demo.py
 !src/autonomy_at_scale/
 !src/autonomy_at_scale/**
 !analysis/

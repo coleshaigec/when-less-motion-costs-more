@@ -2,20 +2,23 @@
 
 export DEV_UID := $(shell id -u)
 export DEV_GID := $(shell id -g)
+export IMAGE ?= ghcr.io/coleshaigec/when-less-motion-costs-more:local
 
-demo: export DEMO_ARCH ?= centralized
-demo: export DEMO_SEED ?= 16956369216783012111
-demo: export DEMO_HORIZON ?= 420
-demo: export DEMO_OUTPUT ?= outputs/demo
-demo: export DEMO_FORMAT ?= auto
+demo demo-container: export DEMO_ARCH ?= centralized
+demo demo-container: export DEMO_SEED ?= 16956369216783012111
+demo demo-container: export DEMO_HORIZON ?= 420
+demo demo-container: export DEMO_OUTPUT ?= outputs/demo
+demo demo-container: export DEMO_FORMAT ?= auto
 
-.PHONY: help demo build shell format lint typecheck test verify
+.PHONY: help demo image demo-container build shell format lint typecheck test verify
 
 help:
 	@printf '%s\n' \
 		'make help       List available targets' \
 		'make demo       Run a short fleet simulation and render an animation' \
-		'                Overrides: DEMO_ARCH, DEMO_SEED, DEMO_HORIZON, DEMO_OUTPUT, DEMO_FORMAT' \
+		'make image      Build the scientific runtime image locally (IMAGE overrides tag)' \
+		'make demo-container  Run the same demo in the runtime image' \
+		'                Demo overrides: DEMO_ARCH, DEMO_SEED, DEMO_HORIZON, DEMO_OUTPUT, DEMO_FORMAT' \
 		'make build      Build the development image' \
 		'make shell      Open a Bash shell in the development container' \
 		'make format     Apply Ruff formatting to source and tests' \
@@ -26,6 +29,25 @@ help:
 
 demo:
 	uv run --locked --no-dev python scripts/demo.py
+
+image:
+	docker build --target runtime --tag "$$IMAGE" .
+
+demo-container:
+	@set -eu; \
+	uid=$$(id -u); \
+	gid=$$(id -g); \
+	if [ "$$uid" -eq 0 ]; then \
+		printf '%s\n' 'Run make demo-container as a non-root host user.' >&2; \
+		exit 1; \
+	fi; \
+	mkdir -p -- "$$DEMO_OUTPUT"; \
+	output=$$(cd -- "$$DEMO_OUTPUT" && pwd -P); \
+	printf 'Host output directory: %s\n' "$$output"; \
+	docker run --rm --pull=never --network=none --user "$$uid:$$gid" \
+		--mount "type=bind,source=$$output,target=/workspace/outputs" \
+		-e DEMO_ARCH -e DEMO_SEED -e DEMO_HORIZON -e DEMO_FORMAT \
+		-e DEMO_OUTPUT=/workspace/outputs "$$IMAGE" python scripts/demo.py
 
 build:
 	docker compose build dev
