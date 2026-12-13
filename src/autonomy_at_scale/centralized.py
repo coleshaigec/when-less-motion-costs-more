@@ -624,6 +624,20 @@ class Centralized:
                 self.parking.withdraw(robot)
                 if entity.lifecycle is RobotLifecycle.PARKED:
                     self.parking.leave(robot)
+                elif entity.lifecycle is RobotLifecycle.EXTERNAL:
+                    status = self.fleet.status(robot)
+                    if status.position is not None and any(
+                        dist(
+                            status.position,
+                            self.facility.robot.vertices[buffer.entrance].position,
+                        )
+                        <= 1e-9
+                        for buffer in self.facility.buffers
+                    ):
+                        # Complete the already-started parking transition, then
+                        # use the common stochastic buffer exit before routing.
+                        self.parking.seek(robot)
+                        return
             if entity.lifecycle is not RobotLifecycle.EXTERNAL or robot in self.parking.pending:
                 return
         if assigned is None:

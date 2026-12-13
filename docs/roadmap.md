@@ -30,6 +30,7 @@ dependencies for planning.
 | P3.4 | Asynchronous decentralized hierarchical economic MPC | [Developmental implementation and partial evidence](p3.4.md) submitted for researcher review |
 | P3.4-V | Targeted decentralized verification and defect correction | Submitted for [researcher review](p3.4-v.md) |
 | P4.1 | Experimental harness and Experiment 1 commissioning | [Pilot and protocol options](p4.1.md) submitted for researcher review |
+| P4.1b | Experimental regime calibration and bottleneck identification | [Calibration evidence and protocol options](p4.1b.md) submitted for researcher review |
 | Unassigned | DTMC primitives and arrival-mark composition | Planned |
 | P1.4 | Integrated infrastructure verification, profiling, and performance benchmarking after the relevant components are complete | Planned |
 

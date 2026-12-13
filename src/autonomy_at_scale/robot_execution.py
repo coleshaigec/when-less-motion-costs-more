@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+import json
+from collections import defaultdict, deque
 from dataclasses import dataclass, replace
 from math import dist, hypot, isfinite, nextafter
 from typing import TYPE_CHECKING
@@ -343,6 +344,9 @@ class Fleet:
         self._discard_budget = 0
         self._cycle: frozenset[int] = frozenset()
         self._cycle_token = 0
+        self._cycle_since: float | None = None
+        self._cycle_event_history: deque[dict[str, object]] = deque(maxlen=64)
+        self.diagnostic_controller: object | None = None
         self._internal = False
         self.admitted = self.denied = self.suppressed = self.wakeups = self.clearances = 0
         self.stops = self.resumptions = self.deadlocks = 0
@@ -409,6 +413,20 @@ class Fleet:
         edge: str | None = None,
         reason: str | None = None,
     ) -> None:
+        if outcome in {
+            "admitted", "denied", "cleared", "stopped", "resumed",
+            "handling_complete", "resource_changed", "persistent_cycle",
+        }:
+            self._cycle_event_history.append(
+                {
+                    "time": self.engine.current_time,
+                    "outcome": outcome,
+                    "robot": robot,
+                    "edge": commit.movement.edge if commit else edge,
+                    # Keep the event in history without nesting its full diagnostic.
+                    "reason": None if outcome == "persistent_cycle" else reason,
+                }
+            )
         if robot is not None:
             self._notices[robot][outcome] = ExecutionNotice(
                 self.engine.current_time, outcome, commit.movement.edge if commit else edge, reason
@@ -638,6 +656,33 @@ class Fleet:
         continuation = self._clearance_route(robot, movement) if protected else ()
         if continuation:
             end = continuation[-1]
+        destination = self.edges[movement.edge].destination
+        if destination in self._dock_egress:
+            # Do not admit a new dock occupant while a stationary robot already
+            # occupies every applicable departure corridor.  This closes the
+            # case where an upstream queue formed before the dock became occupied.
+            dock_paths = self._dock_egress[destination]
+            selected_departure = next(
+                (dock_paths[edge] for edge in self.routes.get(robot, ()) if edge in dock_paths),
+                None,
+            )
+            departures = (
+                (selected_departure,)
+                if selected_departure is not None
+                else tuple(dock_paths.values())
+            )
+            for other in self.routes:
+                if other == robot:
+                    continue
+                segment = self.engine._entities[ROBOT, other].current_trajectory
+                if segment is None or segment.velocity != (0.0, 0.0):
+                    continue
+                active = self.commitments.get(other)
+                if active is not None and not active.stopped:
+                    continue
+                point = Point(position_at(segment, now))
+                if departures and all(path.distance(point) < separation for path in departures):
+                    return Admission("dock_egress", (other,))
         for dock in self._dock_approaches[end]:
             at_dock = self.graph.vertices[dock].position
             departure = self._dock_egress[dock]
@@ -785,12 +830,112 @@ class Fleet:
             self._discard_budget += 1
         self._cycle = result
         self._cycle_token += 1
+        self._cycle_since = self.engine.current_time if result else None
         if result:
             self._schedule(
                 self.engine.current_time + self.control.persistent_wait,
                 _ControlEvent("deadlock", token=self._cycle_token),
                 Precedence.OPERATIONAL_RESOURCE,
             )
+
+    def _cycle_diagnostic(self) -> str:
+        """Serialize bounded authoritative evidence only when a cycle persists."""
+        now = self.engine.current_time
+        participants = []
+        for robot in sorted(self._cycle):
+            state = self.blocked.get(robot)
+            status = self.status(robot)
+            commitment = self.commitments.get(robot)
+            edge = state.movement.edge if state else None
+            edge_info = self.edges.get(edge) if edge else None
+            participants.append(
+                {
+                    "robot": robot,
+                    "position": status.position,
+                    "velocity": status.velocity,
+                    "edge": status.edge,
+                    "loaded": status.loaded,
+                    "assignment": status.assignment,
+                    "parent_job": status.parent_job,
+                    "blocked_since": state.since if state else None,
+                    "requested": {
+                        "edge": edge,
+                        "resource": (
+                            "narrow" if edge in self.narrow else None
+                        ),
+                        "infrastructure": edge_info.infrastructure if edge_info else None,
+                        "status": state.outcome.status if state else None,
+                        "pedestrians": state.outcome.pedestrians if state else (),
+                    },
+                    "physical_blockers": state.outcome.blockers if state else (),
+                    "acquired_resources": tuple(
+                        key for key, owner in sorted(self._owners.items()) if owner == robot
+                    ),
+                    "commitment": (
+                        {
+                            "token": commitment.token,
+                            "edge": commitment.movement.edge,
+                            "protected": commitment.protected,
+                            "protected_edges": commitment.protected_edges,
+                            "resource": commitment.resource,
+                            "stopped": commitment.stopped,
+                            "stop_reason": commitment.stop_reason,
+                        }
+                        if commitment
+                        else None
+                    ),
+                }
+            )
+        agents = getattr(self.diagnostic_controller, "agents", {})
+        holds = []
+        for robot, agent in sorted(agents.items()):
+            hold = getattr(agent, "hold", None)
+            if hold is not None and (
+                robot in self._cycle or hold.gate.predecessor in self._cycle
+            ):
+                holds.append(
+                    {
+                        "robot": robot,
+                        "predecessor": hold.gate.predecessor,
+                        "follower_edge": hold.gate.follower_edge,
+                        "predecessor_edge": hold.gate.predecessor_edge,
+                        "expires": hold.expires,
+                        "own_generation": hold.own_generation,
+                        "remote_generation": hold.remote_generation,
+                        "active_at_detection": now < hold.expires,
+                    }
+                )
+        pedestrians = []
+        for (kind, identifier), entity in sorted(self.engine._entities.items()):
+            if kind != PEDESTRIAN or entity.current_trajectory is None:
+                continue
+            pedestrians.append(
+                {
+                    "id": identifier,
+                    "position": position_at(entity.current_trajectory, now),
+                    "velocity": entity.current_trajectory.velocity,
+                }
+            )
+        return json.dumps(
+            {
+                "cycle_onset": self._cycle_since,
+                "detection": now,
+                "participants": participants,
+                "wait_for": [
+                    {"waiting_robot": robot, "blocked_by": self.blocked[robot].outcome.blockers}
+                    for robot in sorted(self._cycle)
+                    if robot in self.blocked
+                ],
+                "acquired_resource_owners": {
+                    key: owner for key, owner in sorted(self._owners.items())
+                },
+                "voluntary_holds": holds,
+                "active_pedestrians": pedestrians,
+                "recent_physical_events": list(self._cycle_event_history),
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        )
 
     @property
     def circular_wait(self) -> frozenset[int]:
@@ -1145,7 +1290,7 @@ class Fleet:
             self._finish(payload.robot)
         elif payload.kind == "deadlock":
             self.deadlocks += 1
-            self._emit("persistent_cycle")
+            self._emit("persistent_cycle", reason=self._cycle_diagnostic())
         else:
             robot = payload.robot
             self._pending.pop(robot, None)

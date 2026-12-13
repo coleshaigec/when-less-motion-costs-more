@@ -507,9 +507,12 @@ class Production:
         request = self._assigned[identity[1]]
         active = self._requests[request.identifier]
         assert active.request is not None
-        if lifecycle is not RobotLifecycle.EXTERNAL:
+        buffer_transition = lifecycle in (RobotLifecycle.ENTERING, RobotLifecycle.EXITING)
+        if lifecycle is not RobotLifecycle.EXTERNAL and not (
+            buffer_transition and active.request.stage is TransportStage.ASSIGNED
+        ):
             raise SimulatorIntegrityError(
-                "release the transport assignment before entering a buffer"
+                "buffer transitions require an unpicked transport assignment"
             )
         if active.request.stage in (TransportStage.PICKUP, TransportStage.DROPOFF):
             now = self.engine.current_time

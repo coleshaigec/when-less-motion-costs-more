@@ -30,6 +30,9 @@ def test_01_08_09_identity_seed_and_conditional_scaling():
         replace(initial, condition=replace(initial.condition, initial_state="empty")),
     )
     assert len({identity(item, {}) for item in (initial, *variants)}) == 6
+    assert identity(initial, {}) != identity(
+        replace(initial, condition=replace(initial.condition, operation_mean_multiplier=2)), {}
+    )
     assert initial.seed == replace(initial, architecture="decentralized").seed
     assert initial.seed != replace(initial, replication=1).seed
     assert make_rng(initial.seed, "fixture").random() == make_rng(restored.seed, "fixture").random()
@@ -38,6 +41,78 @@ def test_01_08_09_identity_seed_and_conditional_scaling():
         (0.004, 1 / 150),
         (0.008, 1 / 75),
     ]
+    assert OperatingCondition(operation_mean_multiplier=2).arrival_rates() == (1 / 250, 1 / 150)
+
+
+def test_workload_diagnostics_synthetic_and_actual_flow_mixture():
+    from autonomy_at_scale.workload import (
+        offered_processing_load,
+        offered_transport_load,
+        offered_workload,
+    )
+
+    q01, q10 = 1 / 600, 1 / 900
+    pi0, pi1 = q10 / (q01 + q10), q01 / (q01 + q10)
+    assert (pi0, pi1) == pytest.approx((0.4, 0.6), abs=1e-12)
+    assert pi0 * (1 / 250) + pi1 * (1 / 150) == pytest.approx(0.0056, abs=1e-12)
+    assert pytest.approx(20.16, abs=1e-12) == 0.0056 * 3600
+    assert pytest.approx(12, abs=1e-12) == 2 / (1 / 6)
+    assert pytest.approx(2, abs=1e-12) == 2 / 1
+
+    class Distances:
+        def distance(self, _source, _destination):
+            return 100.0
+
+    synthetic_station = offered_processing_load(0.01, 0.5, 100.0, 1)
+    assert synthetic_station == pytest.approx(0.5, abs=1e-12)
+    synthetic_transport = offered_workload(
+        0.02,
+        catalogue=Distances(),
+        robot_count=5,
+        operation_mean=12,
+    )
+    # 100 m / 1.5 m/s + 4 s handling = 70 2/3 s/order for this fixture.
+    assert synthetic_transport["mean_robot_service_lower_bound_s_per_order"] == pytest.approx(
+        100 / 1.5 + 4, abs=1e-12
+    )
+    assert synthetic_transport["offered_robot_load_per_robot"] == pytest.approx(
+        0.02 * (100 / 1.5 + 4) / 5, abs=1e-12
+    )
+    assert offered_transport_load(0.02, 100, 5) == pytest.approx(0.4, abs=1e-12)
+
+
+def test_scaled_operation_uses_scaled_nominal_deadline_baseline(tmp_path):
+    import pyarrow.parquet as pq
+
+    from autonomy_at_scale.centralized_scenario import run
+    from autonomy_at_scale.facility import build_facility
+    from autonomy_at_scale.route_catalogue import build_facility_catalogue
+
+    archive = tmp_path / "facility.npz"
+    build_facility_catalogue(build_facility()).save(archive)
+    outputs = []
+    deadlines = []
+    for multiplier in (1, 2):
+        condition = replace(
+            OperatingCondition(initial_state="balanced-wip-v1"),
+            operation_mean_multiplier=multiplier,
+        )
+        output = tmp_path / str(multiplier)
+        result = run(
+            output,
+            archive,
+            horizon=10,
+            seed=570,
+            architecture="centralized",
+            condition=condition,
+        )
+        outputs.append(result["configuration"])
+        releases = pq.read_table(output / "production.parquet").to_pylist()
+        deadlines.append(next(row["original_deadline"] for row in releases if row["job"] == 0))
+    assert outputs[0]["operation"] == {"shape": 2, "rate": pytest.approx(1 / 6)}
+    assert outputs[1]["operation"] == {"shape": 2, "rate": pytest.approx(1 / 12)}
+    assert outputs[1]["initial_orders"][0][1]["service"]["rate"] == pytest.approx(1 / 12)
+    assert deadlines[1] - deadlines[0] == pytest.approx(24.0, abs=1e-9)
 
 
 def test_03_inclusive_fixed_horizon():

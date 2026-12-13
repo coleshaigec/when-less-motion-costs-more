@@ -279,6 +279,8 @@ def test_p3_1_t07_t11_t13_tentative_route_and_disjoint_motion():
 
 
 def test_p3_1_t27_t28_t29_nonfatal_cycle_and_recovery():
+    import json
+
     from test_production import attach
 
     engine = Driver(100)
@@ -298,6 +300,25 @@ def test_p3_1_t27_t28_t29_nonfatal_cycle_and_recovery():
     assert [fleet.outcomes[i].blockers for i in range(3)] == [(1,), (2,), (0,)]
     engine.step()
     assert engine.current_time == 2 and fleet.deadlocks == 1
+    diagnostic = json.loads(fleet._cycle_diagnostic())
+    assert diagnostic["cycle_onset"] == pytest.approx(0, abs=1e-12)
+    assert diagnostic["detection"] == pytest.approx(2, abs=1e-12)
+    assert [row["robot"] for row in diagnostic["participants"]] == [0, 1, 2]
+    assert diagnostic["wait_for"] == [
+        {"waiting_robot": 0, "blocked_by": [1]},
+        {"waiting_robot": 1, "blocked_by": [2]},
+        {"waiting_robot": 2, "blocked_by": [0]},
+    ]
+    assert all(row["position"] is not None for row in diagnostic["participants"])
+    assert len(diagnostic["recent_physical_events"]) <= 64
+    previous_cycles = [
+        event
+        for event in diagnostic["recent_physical_events"]
+        if event["outcome"] == "persistent_cycle"
+    ]
+    assert len(previous_cycles) == 1
+    assert previous_cycles[0]["time"] == pytest.approx(2, abs=1e-12)
+    assert previous_cycles[0]["reason"] is None
     engine.at(3, lambda: fleet.submit(0, Movement("A>D")))
     observed = []
     engine.at(99, lambda: observed.append(fleet._cycle))

@@ -99,9 +99,18 @@ class Parking:
         claimed = self.claims.get(robot)
         if claimed is None:
             reserved = Counter(self.claims.values())
+            # An assignment can arrive while the robot is completing an
+            # immutable parking-bound edge. At the entrance it must finish
+            # the logical entry/exit transition before receiving a road route;
+            # there is no legal geometric path back out from this connector.
+            entrance = next(
+                (name for name, buffer in self.buffers.items() if buffer.entrance == source),
+                None,
+            )
             choices = (
                 (self.catalogue.distance(source, buffer.entrance), name)
                 for name, buffer in self.buffers.items()
+                if (entrance is None or name == entrance)
                 if self.engine.inspect_buffer(name).used_capacity + reserved[name] < buffer.capacity
             )
             distance, claimed = min(choices, default=(float("inf"), ""))

@@ -81,6 +81,35 @@ def test_d09_d10_d11_receiving_access_prevented_before_original_wait_position(so
     assert not fleet.circular_wait
 
 
+def test_p4_1b_stationary_upstream_robot_cannot_consume_new_dock_egress():
+    """Do not admit a dock occupant whose departure corridor is already blocked."""
+    facility = build_facility()
+    engine = Driver(30, facility=facility)
+    fleet = Fleet(
+        engine,
+        facility.robot,
+        Control.from_facility(
+            facility, margin=0.2, sensing=12, clearance_margin=0, persistent_wait=15
+        ),
+    )
+    approach = next(
+        edge
+        for edge in facility.robot.edges
+        if edge.source == "r/11,80/in/3,80" and edge.destination == "r/receiving/dock2"
+    )
+    departure = "r/receiving/dock2>r/11,80/out/21,80"
+    enlist(fleet, 2, facility.robot.vertices[approach.source].position)
+    fleet.tentative(2, (approach.identifier, departure))
+    # This is the observed stationary upstream waiting position from the source replay.
+    enlist(fleet, 3, (12.5, 80.75))
+    fleet.submit(2, Movement(approach.identifier))
+    engine.step()
+    assert fleet.outcomes[2].status == "dock_egress"
+    assert fleet.outcomes[2].blockers == (3,)
+    assert fleet.status(2).position == facility.robot.vertices[approach.source].position
+    assert 2 not in fleet.commitments
+
+
 def test_d05_stochastic_physical_emergence():
     facility = build_facility()
     engine = Driver(40, facility=facility)
@@ -106,6 +135,50 @@ def test_d05_stochastic_physical_emergence():
     assert 0 < engine.current_time < 40
     assert engine.inspect_buffer("B1").used_capacity == 0
     assert fleet.status(0).position == facility.robot.vertices[facility.buffers[0].exit].position
+
+
+def test_p4_1b_assignment_during_parking_bound_commitment_completes_buffer_cycle(tmp_path):
+    """Reproduce C/1.0x R3's assignment at B1 entrance from the pilot ledger."""
+    import pyarrow.parquet as pq
+
+    from autonomy_at_scale.centralized_scenario import OperatingCondition, run
+    from autonomy_at_scale.route_catalogue import build_facility_catalogue
+
+    facility = build_facility()
+    archive = tmp_path / "catalogue.npz"
+    build_facility_catalogue(facility).save(archive)
+    output = tmp_path / "realization"
+    result = run(
+        output,
+        archive,
+        horizon=1400,
+        seed=16956369216783012111,
+        architecture="centralized",
+        condition=OperatingCondition(arrival_multiplier=1.0, initial_state="balanced-wip-v1"),
+    )
+    events = pq.read_table(output / "buffer_events.parquet").to_pylist()
+    production = pq.read_table(output / "production.parquet").to_pylist()
+    assignment = next(
+        row
+        for row in production
+        if row["outcome"] == "assigned" and row["job"] == 9 and row["robot"] == 3
+    )
+    edge_clearance = next(
+        row
+        for row in pq.read_table(output / "execution.parquet").to_pylist()
+        if row["robot"] == 3
+        and row["outcome"] == "cleared"
+        and row["edge"] == "r/16.5,74/in/21,74>r/B1/entrance"
+    )
+    cycle = [row for row in events if row["robot_id"] == 3 and row["buffer_id"] == "B1"]
+    entered = next(
+        row for row in cycle if row["event_kind"] == 0 and row["time"] > assignment["time"]
+    )
+    exited = next(row for row in cycle if row["event_kind"] == 1 and row["time"] > entered["time"])
+    assert assignment["time"] == pytest.approx(1101.1651008203394, abs=1e-9)
+    assert edge_clearance["time"] == pytest.approx(1101.7951596076248, abs=1e-9)
+    assert assignment["time"] < edge_clearance["time"] < entered["time"] < exited["time"]
+    assert result["time"] == 1400
 
 
 def test_d20_d25_two_leg_nominal_tasks_and_distance():

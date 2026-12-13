@@ -43,6 +43,14 @@ if TYPE_CHECKING:
     from autonomy_at_scale.event_calendar import Event
 
 RATE_LOW, RATE_HIGH = 1 / 250, 1 / 150
+FLOWS = (
+    ("r/receiving/dock2", "r/D/dock2"),
+    ("r/D/dock2", "r/A/dock2"),
+    ("r/A/dock2", "r/C/dock2"),
+    ("r/C/dock2", "r/dispatch/dock2"),
+    ("r/dispatch/dock2", "r/B/dock2"),
+    ("r/B/dock2", "r/receiving/dock2"),
+)
 
 
 INITIAL_STATES = ("empty", "balanced-wip-v1")
@@ -58,6 +66,7 @@ class OperatingCondition:
     initial_state: str = "empty"
     rush_fraction: float = 0.0
     rush_compression: float = 1.0
+    operation_mean_multiplier: float = 1.0
 
     def __post_init__(self) -> None:
         if not isfinite(self.arrival_multiplier) or self.arrival_multiplier <= 0:
@@ -66,6 +75,8 @@ class OperatingCondition:
             raise ValueError("unknown pedestrian or initial-state condition")
         if not 0 <= self.rush_fraction <= 1 or not 0 < self.rush_compression <= 1:
             raise ValueError("invalid rush fraction or deadline compression")
+        if not isfinite(self.operation_mean_multiplier) or self.operation_mean_multiplier <= 0:
+            raise ValueError("operation mean multiplier must be positive and finite")
         ErlangLatency(self.latency_shape, self.latency_mean)
 
     def arrival_rates(self) -> tuple[float, float]:
@@ -103,7 +114,7 @@ def run(
     catalogue = RouteCatalogue.load(archive, facility)
     config = Configuration()
     communication = ErlangLatency(condition.latency_shape, condition.latency_mean)
-    operation = ErlangService(2, 1 / 6)
+    operation = ErlangService(2, 1 / (6 * condition.operation_mean_multiplier))
     handling = ErlangService(2, 1)
     economics = Economics(log(2) / 60, 4, 0.5)
     initial = initial_parking(facility, 5)
@@ -111,14 +122,7 @@ def run(
     docks = tuple(dock.vertex for dock in facility.docks)
     # A documented fixture stream: two fixed cross-facility flows, using dock 2
     # where available so starting robots do not obstruct every pickup.
-    flows = (
-        ("r/receiving/dock2", "r/D/dock2"),
-        ("r/D/dock2", "r/A/dock2"),
-        ("r/A/dock2", "r/C/dock2"),
-        ("r/C/dock2", "r/dispatch/dock2"),
-        ("r/dispatch/dock2", "r/B/dock2"),
-        ("r/B/dock2", "r/receiving/dock2"),
-    )
+    flows = FLOWS
     assert all(source in docks and target in docks for source, target in flows)
     initial_routes = (
         (
@@ -223,6 +227,8 @@ def run(
         communication_seed=seed,
         parking=parking,
     )
+    # Read-only diagnostic context used only when a persistent cycle is recorded.
+    fleet.diagnostic_controller = controller
     modulation = iter_modulation(
         ParameterSchedule(
             ((0, horizon, CTMCGenerator([[-1 / 600, 1 / 600], [1 / 900, -1 / 900]])),)

@@ -155,3 +155,10 @@ The review report records the exact commands and tested operating
 conditions. A final experimental grid, reference, replication count,
 utilization definition and confirmatory statistical method remain for
 researcher approval.
+
+The subsequent production-template audit, policy-independent offered-load
+calculations, processing-service scaling, order-keyed rush pilot, fixed-horizon
+outcomes and bottleneck diagnosis are documented in
+[P4.1b regime calibration](../p4.1b.md). That calibration retains the
+distinction between offered demand and realized activity and does not define
+production utilization or production slack.
