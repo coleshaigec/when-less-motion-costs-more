@@ -1,6 +1,6 @@
-# Autonomy at Scale
+# When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets
 
-When mobile robots share aisles and docks with people and other robots, a short route can still leave a workstation waiting for material. **Autonomy at Scale** is a research platform for industrial multi-robot motion planning that asks how centralized and decentralized coordination affect production cost under changing demand, pedestrian traffic, and deadline pressure.
+When mobile robots share aisles and docks with people and other robots, a short route can still leave a workstation waiting for material. This research platform studies how centralized and decentralized fleet coordination affect production expenditure under changing demand, pedestrian traffic, and deadline pressure.
 
 The platform couples online economic planning with discrete-event simulation. Both architectures share one production and execution model, with trajectories, resource conflicts, and order histories recorded for offline analysis.
 
@@ -54,7 +54,7 @@ flowchart LR
     Artifacts --> Offline["Offline analysis and replay"]
 ```
 
-Both planners compare restricted route and sequencing alternatives using projected order holding cost, lateness penalties with a capped rate, and travel cost. **Centralized planning (C)** coordinates assignments and route changes across the fleet using immediate production updates and delayed robot reports. **Decentralized planning (D)** uses one decision clock per robot. Each agent proposes its own claims and routes using local execution state, sensed traffic, and delayed production and peer messages.
+Both architectures use the same economic objective to compare restricted route and sequencing alternatives. It accounts for projected order holding cost, lateness penalties with a capped rate, and travel cost. **Centralized planning (C)** coordinates assignments and route changes across the fleet using immediate production updates and delayed robot reports. **Decentralized planning (D)** uses one decision clock per robot. Each agent proposes its own claims and routes using local execution state, sensed traffic, and delayed production and peer messages.
 
 The common execution layer authorizes physical movement, manages commitments and resource admission, and handles stopping and resumption. Economic projections use a deterministic forecast over the available information. [Centralized planner](docs/models/centralized-empc.md) · [Decentralized planner](docs/models/decentralized-empc.md) · [Cost model](docs/models/production-economics.md)
 
@@ -62,11 +62,14 @@ The common execution layer authorizes physical movement, manages commitments and
 
 The study completed **336 eight-hour realizations**, forming **168 matched C/D pairs**. Each treatment cell used 12 shared replication seeds. One experiment varied demand from 0.5× to 2× and compared nominal pedestrian traffic with no trips. The other compared ordinary-only demand with a 10% rush probability and halved deadline allowance for rush orders at nominal workstation loads of 0.30, 0.60, and 0.85. Expenditure includes holding and lateness accrued by unfinished orders through the simulation horizon.
 
+The experiments leave the benefit of economic valuation relative to a conventional distance- or time-minimizing planner unmeasured.
+
 <img src="docs/assets/paired-economic-results.png" width="730" alt="Four plots of paired expenditure differences and interactions with replication standard errors, across arrival multipliers and offered station loads.">
 
+- **Paired expenditure and concentration.** Centralized planning incurred lower expenditure in **127 of 168** matched comparisons. The ten largest absolute differences accounted for **60.2%** of aggregate absolute differences. The pooled comparisons reuse scenario identities across conditions.
 - **Expenditure varied by condition.** With nominal pedestrians, mean D minus C expenditure was **+1.94 million** synthetic cost units at 1.5× demand and **−3.34 million** at 2×. Replication SEs were 2.07 million and 4.20 million, respectively. Positive D minus C favors C on expenditure.
+- **Motion and obstruction.** Greater realized travel accompanied lower expenditure in **79 of 168** comparisons. In that exploratory subset, the median differences were **5.48 km** more travel and **1.53 million synthetic cost units** less expenditure. Persistent physical obstruction can dominate economic performance. Neither architecture guarantees productive liveness.
 - **Deadline pressure rarely changed terminal throughput.** Production completion counts were unchanged in **69 of 72** matched rush/reference comparisons. At 0.85 offered load, the mean urgency interaction was +358,231 synthetic cost units with an SE of 555,526.
-- **Travel was an imperfect proxy for industrial performance.** In an exploratory comparison, farther travel accompanied lower expenditure in **79 of 168** architecture pairs. Within those pairs, the median differences were **5,477 m** more travel and **1.53 million** lower expenditure. The pooled comparisons reuse scenario identities across conditions.
 
 ## Engineering and reproduction
 
@@ -102,4 +105,4 @@ outputs/              Local generated artifacts, excluded from Git
 
 ## Research and citation
 
-Cole Shaigec. *Autonomy at Scale: Online Optimization for Industrial Robot Fleet Motion Planning*. Research manuscript and accompanying software repository.
+Cole H. Shaigec, Boston University. *When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets*. Research manuscript and accompanying software. [Repository](https://github.com/coleshaigec/when-less-motion-costs-more)

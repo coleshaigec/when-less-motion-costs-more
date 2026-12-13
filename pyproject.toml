@@ -1,7 +1,8 @@
 [project]
 name = "autonomy_at_scale"
 version = "0.1.0"
-description = "Research environment for Autonomy at Scale"
+description = "When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets"
+authors = [{ name = "Cole H. Shaigec" }]
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 dependencies = [
@@ -11,6 +12,9 @@ dependencies = [
     "shapely",
     "matplotlib",
 ]
+
+[project.urls]
+Repository = "https://github.com/coleshaigec/when-less-motion-costs-more"
 
 [dependency-groups]
 dev = [
