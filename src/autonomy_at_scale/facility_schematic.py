@@ -295,8 +295,10 @@ def render_facility_schematic(
     lines(paths, pedestrian, 0.92, "pedestrian-paths", style=(0, (2.4, 1.8)), layer=4)
     robot = facility.robot
     throat = tuple(robot.vertices[name].position for name in facility.passage.entrances)
-    network = MultiLineString(routes)
-    approaches = [(port, nearest_points(network, Point(port))[0].coords[0]) for port in throat]
+    primary_network = MultiLineString(routes)
+    approaches = [
+        (port, nearest_points(primary_network, Point(port))[0].coords[0]) for port in throat
+    ]
     lines(approaches, primary, 1.12, "narrow-approaches")
     lines([throat], bottleneck, 2.4, "narrow-passage", layer=5)
 
@@ -308,11 +310,15 @@ def render_facility_schematic(
             portal, port = (source, target) if source.waiting else (target, source)
             access.setdefault(portal.identifier, set()).add(port.position)
 
+    network = MultiLineString(routes + perimeter)
+
     def access_stem(portals):
         positions = [robot.vertices[name].position for name in portals]
         ports = set().union(*(access[name] for name in portals))
-        return tuple(mean(values) for values in zip(*ports, strict=True)), tuple(
-            mean(values) for values in zip(*positions, strict=True)
+        centre = Point(mean(x for x, _ in ports), mean(y for _, y in ports))
+        return nearest_points(network, centre)[0].coords[0], (
+            mean(x for x, _ in positions),
+            mean(y for _, y in positions),
         )
 
     stems = []
@@ -375,7 +381,7 @@ def render_facility_schematic(
         facility.passage.region.centroid.x, facility.passage.region.centroid.y
     )
     label("Narrow\npassage", passage_x - 7.2, passage_y + 5.1, bottleneck)
-    scale_x, scale_y = left + 0.32 * span, bottom + 6.3
+    scale_x, scale_y = left + 0.36 * span, bottom + 6.3
     ax.plot(
         [scale_x, scale_x + 10],
         [scale_y, scale_y],

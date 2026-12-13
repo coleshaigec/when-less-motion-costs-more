@@ -1,36 +1,105 @@
 # Autonomy at Scale
 
-Development environment for **Autonomy at Scale: Online Optimization for Industrial Robot Fleet
-Motion Planning**. The Python 3.12 package is `autonomy_at_scale`.
+When mobile robots share aisles and docks with people and other robots, a short route can still leave a workstation waiting for material. **Autonomy at Scale** is a research platform for industrial multi-robot motion planning that asks how centralized and decentralized coordination affect production cost under changing demand, pedestrian traffic, and deadline pressure.
 
-## Setup and verification
+The platform couples online economic planning with discrete-event simulation. Both architectures share one production and execution model, with trajectories, resource conflicts, and order histories recorded for offline analysis.
 
-From the repository root, with Docker running and Docker Compose v2 or newer and GNU Make installed:
+<img src="docs/assets/facility-schematic.png" width="600" alt="Simulated facility showing receiving, dispatch, four production areas, robot routes, pedestrian crossings, parking buffers, and a narrow passage.">
+
+## Quick start
+
+Run the following from the repository root with Python 3.12 and `uv` on Linux or macOS.
 
 ```sh
-make build
-make verify
+uv sync --locked
+demo=$(mktemp -d outputs/demo.XXXXXX)
+uv run --locked python -m autonomy_at_scale.route_catalogue "$demo/catalogue.npz"
+uv run --locked python -m autonomy_at_scale.centralized_scenario \
+    "$demo/run" "$demo/catalogue.npz" --architecture centralized --seed 570 --horizon 300
+uv run --locked python -m autonomy_at_scale.render_run \
+    --run-dir "$demo/run" --output "$demo/frame.png" --time 120
 ```
 
-Docker selects the native Linux image for the host architecture. The build installs the package and
-its research and development dependencies using `uv sync --locked`.
+Open `$demo/frame.png` to view the facility and agents at simulation time 120 s. Inspect `$demo/run/central-summary.json` for resolved settings, order and transport counts, fleet activity, and cost components. The scenario also accepts `--architecture decentralized`.
 
-| Target | Function |
-| --- | --- |
-| `make help` | List the targets. |
-| `make build` | Build the development image from the lockfile. |
-| `make shell` | Open Bash in the development container. |
-| `make format` | Apply Ruff formatting to source and tests. |
-| `make lint` | Run Ruff lint checks. |
-| `make typecheck` | Run Pyright. |
-| `make test` | Run pytest. |
-| `make verify` | Check formatting, lint, types, and tests. |
+## Simulation environment
 
-The container sees edits under `src/autonomy_at_scale/` and `tests/` immediately. Files written to
-`/workspace/outputs/` persist in the repository's `outputs/` directory. Inside `make shell`, run
-`make verify` directly. Run `make build` again after changes to the lockfile, project configuration,
-Dockerfile, or Makefile. To regenerate the lockfile after editing dependencies, run `uv lock --python
-3.12` on the host with uv 0.12.10 and Python 3.12, then rebuild.
+- **Ongoing production and transport.** Orders arrive throughout a simulated shift. The production model supports routes with workstation operations and transport legs. The study uses six recurring flow templates with one transport leg and one operation per incoming order, Erlang service times, and arrivals from a two-state Markov-modulated Poisson process.
+- **Shared industrial space.** The study uses five robots on a directed graph in a synthetic 60 m × 100 m facility with receiving, dispatch, four production areas, parking buffers, a perimeter bypass, crossings, and a narrow passage. Dock access, handling and resource occupancy can delay or stop transport.
+- **Pedestrian disturbances.** A finite workforce follows a shift and break schedule on a separate walking graph. Robots yield at shared space, and the simulator records stops, blocked time, contact episodes, and sustained wait-for cycles.
 
-GitHub Actions is configured to run the same `make build` and `make verify` commands. See the
-[verification record](docs/p0.1.md) for results and platform coverage.
+The model assumes piecewise-linear motion, local sensing, and instantaneous braking. Its outputs describe behavior under these simulated assumptions. [Facility execution model](docs/models/robot-execution.md) · [Pedestrian model](docs/models/pedestrian-dynamics.md)
+
+## Architecture and decision authority
+
+```mermaid
+flowchart LR
+    Scenario["Scenario configuration"] --> Production
+    Scenario --> Pedestrians
+    Catalogue["Route catalogue"] --> Planner
+    subgraph Simulation["Discrete-event simulation"]
+        Production["Orders and workstation service"]
+        Pedestrians["Pedestrian trips and motion"]
+        Fleet["Fleet execution and resource arbitration"]
+        Production -->|Transport requests| Fleet
+        Fleet -->|Pickup and delivery| Production
+        Pedestrians -->|Realized trajectories| Fleet
+    end
+    Simulation -->|Reports and transactions| Transport["Asynchronous information transport"]
+    Transport -->|Delivered observations| Planner["Centralized or per-robot planners"]
+    Production -. Immediate ERP view for C .-> Planner
+    Fleet -. Own state and local sensing for D .-> Planner
+    Planner -->|Assignment proposals and route intentions| Fleet
+    Simulation --> Artifacts["Versioned JSON and Parquet"]
+    Artifacts --> Offline["Offline analysis and replay"]
+```
+
+Both planners compare restricted route and sequencing alternatives using projected order holding cost, lateness penalties with a capped rate, and travel cost. **Centralized planning (C)** coordinates assignments and route changes across the fleet using immediate production updates and delayed robot reports. **Decentralized planning (D)** uses one decision clock per robot. Each agent proposes its own claims and routes using local execution state, sensed traffic, and delayed production and peer messages.
+
+The common execution layer authorizes physical movement, manages commitments and resource admission, and handles stopping and resumption. Economic projections use a deterministic forecast over the available information. [Centralized planner](docs/models/centralized-empc.md) · [Decentralized planner](docs/models/decentralized-empc.md) · [Cost model](docs/models/production-economics.md)
+
+## Experiments and results
+
+The study completed **336 eight-hour realizations**, forming **168 matched C/D pairs**. Each treatment cell used 12 shared replication seeds. One experiment varied demand from 0.5× to 2× and compared nominal pedestrian traffic with no trips. The other compared ordinary-only demand with a 10% rush probability and halved deadline allowance for rush orders at nominal workstation loads of 0.30, 0.60, and 0.85. Expenditure includes holding and lateness accrued by unfinished orders through the simulation horizon.
+
+<img src="docs/assets/paired-economic-results.png" width="730" alt="Four plots of paired expenditure differences and interactions with replication standard errors, across arrival multipliers and offered station loads.">
+
+- **Expenditure varied by condition.** With nominal pedestrians, mean D minus C expenditure was **+1.94 million** synthetic cost units at 1.5× demand and **−3.34 million** at 2×. Replication SEs were 2.07 million and 4.20 million, respectively. Positive D minus C favors C on expenditure.
+- **Deadline pressure rarely changed terminal throughput.** Production completion counts were unchanged in **69 of 72** matched rush/reference comparisons. At 0.85 offered load, the mean urgency interaction was +358,231 synthetic cost units with an SE of 555,526.
+- **Travel was an imperfect proxy for industrial performance.** In an exploratory comparison, farther travel accompanied lower expenditure in **79 of 168** architecture pairs. Within those pairs, the median differences were **5,477 m** more travel and **1.53 million** lower expenditure. The pooled comparisons reuse scenario identities across conditions.
+
+## Engineering and reproduction
+
+The lockfile pins the Python environment. The Docker-based CI workflow runs formatting, lint, type checks, and pytest. Tests cover event ordering, trajectories, resource contention, random streams, persistence, and replay. [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
+
+Experiments use JSON run specifications and named random streams derived from a root seed and replication ID. Matched architectures share scenario seeds. The batch runner records configuration, run identity, and completion state, and can retry interrupted attempts. The recorder streams versioned Parquet tables for production, communication, execution, workforce, and trajectories. Analysis and replay read those artifacts independently of the running simulator.
+
+**Paper figures.** From the root of the separately supplied paper artifact bundle, use a Python 3.12 environment with the bundle's `requirements.txt` installed and run `python main_results.py`. This regenerates figures from checksum-pinned numerical inputs without rerunning simulation. The bundle and original telemetry are separate from the Git checkout.
+
+**Full campaign.** The same bundle includes the scientific source at the campaign revision, its lockfile, the original manifests, and the route catalogue. From the extracted bundle root, run the following to execute the 336-run campaign locally. Allow substantially more time and storage than for the demonstration. The original campaign ran in job arrays on Boston University's Shared Computing Cluster.
+
+```sh
+cd reproduce
+uv sync --locked --no-dev
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked --no-dev \
+    python -m autonomy_at_scale.experiment inputs/campaign.json \
+    inputs/route-catalogue.npz results --workers 1 --retry
+```
+
+The bundle also includes `inputs/smoke.json` for a two-run check with the pinned inputs. A different numerical backend or operating system can change run identities or numerical results.
+
+## Repository map
+
+```text
+src/autonomy_at_scale/  Simulation, planners, execution, persistence, and replay
+analysis/              Offline experiment analysis
+scripts/scc/          Campaign manifest and cluster job tooling
+tests/                Automated tests and fixtures
+benchmarks/           Performance workloads
+docs/models/          Model specifications and implementation boundaries
+outputs/              Local generated artifacts, excluded from Git
+```
+
+## Research and citation
+
+Cole Shaigec. *Autonomy at Scale: Online Optimization for Industrial Robot Fleet Motion Planning*. Research manuscript and accompanying software repository.
