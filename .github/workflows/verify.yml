@@ -2,15 +2,249 @@ name: Verify
 
 on:
   push:
+    branches: [main]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   pull_request:
 
 permissions:
   contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - run: make build
       - run: make verify
+
+  runtime:
+    name: Runtime (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+      SMOKE_IMAGE: runtime-smoke:${{ matrix.arch }}
+      DEMO_ARCH: centralized
+      DEMO_SEED: "16956369216783012111"
+      DEMO_HORIZON: "60"
+      DEMO_FORMAT: mp4
+      DEMO_OUTPUT: outputs/ci-runtime-smoke
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify native runner and record commit
+        id: source
+        env:
+          EXPECTED_MACHINE: ${{ matrix.machine }}
+        run: |
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435
+      - name: Build the runtime archive once
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83
+        with:
+          context: .
+          target: runtime
+          platforms: linux/${{ matrix.arch }}
+          tags: ${{ env.SMOKE_IMAGE }}
+          labels: org.opencontainers.image.revision=${{ steps.source.outputs.commit }}
+          outputs: type=docker,dest=${{ runner.temp }}/runtime.tar
+          provenance: false
+          push: false
+          cache-from: type=gha,scope=runtime-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=runtime-${{ matrix.arch }}
+        env:
+          DOCKER_BUILD_RECORD_UPLOAD: "false"
+      - name: Smoke test the loaded image and check its artifacts
+        shell: bash
+        run: |
+          docker image load --input "$RUNNER_TEMP/runtime.tar"
+          test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$SMOKE_IMAGE")" = "linux/$ARCH"
+          tested_id=$(docker image inspect --format '{{.Id}}' "$SMOKE_IMAGE")
+          make demo-container IMAGE="$SMOKE_IMAGE"
+          runs=("$DEMO_OUTPUT"/run-*)
+          test "${#runs[@]}" -eq 1
+          test -d "${runs[0]}"
+          docker run --rm -i --pull=never --network=none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,source=$PWD/${runs[0]},target=/smoke,readonly" \
+            -e DEMO_ARCH -e DEMO_SEED -e DEMO_HORIZON "$SMOKE_IMAGE" python - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          import pyarrow.parquet as pq
+
+          run = Path("/smoke")
+          telemetry = run / "telemetry"
+          summary = json.loads((telemetry / "central-summary.json").read_text())
+          config = summary["configuration"]
+          assert config["architecture"] == os.environ["DEMO_ARCH"]
+          assert config["seed"] == int(os.environ["DEMO_SEED"])
+          assert config["horizon"] == summary["time"] == float(os.environ["DEMO_HORIZON"])
+          assert summary["jobs_released"] > summary["initial_wip"]
+          for name in ("COMPLETE.json", "metadata.json", "facility.json"):
+              assert json.loads((telemetry / name).read_text())
+          for name in (
+              "buffer_events", "communication", "contact_episodes", "execution",
+              "passage_violations", "production", "trajectories", "workforce",
+          ):
+              rows = pq.ParquetFile(telemetry / f"{name}.parquet").read().num_rows
+              if name in ("production", "trajectories", "workforce"):
+                  assert rows > 0, name
+
+          movie = str(run / "fleet.mp4")
+          probe = subprocess.check_output([
+              "ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+              "-show_entries", "stream=codec_name,nb_read_frames:format=duration",
+              "-of", "json", movie,
+          ])
+          metadata = json.loads(probe)
+          stream, = metadata["streams"]
+          assert stream["codec_name"] == "h264"
+          assert int(stream["nb_read_frames"]) == 31
+          assert abs(float(metadata["format"]["duration"]) - 3.1) < 0.01
+          subprocess.run([
+              "ffmpeg", "-v", "error", "-xerror", "-i", movie, "-map", "0:v:0", "-f", "null", "-",
+          ], check=True)
+          print("Completed deterministic smoke run and decoded all 31 frames.")
+          PY
+          test "$(docker image inspect --format '{{.Id}}' "$SMOKE_IMAGE")" = "$tested_id"
+      - name: Archive the verified image
+        if: >-
+          github.event_name == 'push' &&
+          github.repository == 'coleshaigec/when-less-motion-costs-more' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        shell: bash
+        env:
+          SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          bundle="$RUNNER_TEMP/runtime-$ARCH"
+          mkdir -p "$bundle"
+          archive="$RUNNER_TEMP/runtime.tar"
+          config=$(tar -xOf "$archive" manifest.json |
+            jq -er 'select(length == 1) | .[0].Config')
+          config_hash=$(tar -xOf "$archive" "$config" | sha256sum)
+          printf 'sha256:%s\n' "${config_hash%% *}" > "$bundle/config-digest"
+          printf '%s\n' "$SOURCE_COMMIT" > "$bundle/source-commit"
+          gzip -1c "$archive" > "$bundle/runtime.tar.gz"
+          cd "$bundle"
+          sha256sum config-digest source-commit runtime.tar.gz > SHA256SUMS
+      - name: Upload the verified image
+        if: >-
+          github.event_name == 'push' &&
+          github.repository == 'coleshaigec/when-less-motion-costs-more' &&
+          (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: runtime-${{ matrix.arch }}
+          path: ${{ runner.temp }}/runtime-${{ matrix.arch }}/
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+  publish:
+    needs: [verify, runtime]
+    if: >-
+      success() && github.event_name == 'push' &&
+      github.repository == 'coleshaigec/when-less-motion-costs-more' &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/coleshaigec/when-less-motion-costs-more
+    steps:
+      - name: Download the verified images from this run
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: runtime-*
+          path: ${{ runner.temp }}/verified
+      - name: Publish the verified images and record the index digest
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if ! [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$ ]]; then
+              echo "Release tags must use vMAJOR.MINOR.PATCH without leading zeros." >&2
+              exit 1
+            fi
+            version=$GITHUB_REF_NAME
+          fi
+
+          # Load both tested archives before writing to GHCR.
+          revision=
+          for arch in amd64 arm64; do
+            bundle="$RUNNER_TEMP/verified/runtime-$arch"
+            (cd "$bundle" && sha256sum -c SHA256SUMS)
+            docker image load --input "$bundle/runtime.tar.gz"
+            local_image="runtime-smoke:$arch"
+            test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$local_image")" = "linux/$arch"
+            [[ "$(cat "$bundle/config-digest")" =~ ^sha256:[0-9a-f]{64}$ ]]
+            commit=$(cat "$bundle/source-commit")
+            [[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+            test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$local_image")" = "$commit"
+            if [[ -n "$revision" ]]; then test "$commit" = "$revision"; fi
+            revision=$commit
+          done
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then test "$revision" = "$GITHUB_SHA"; fi
+
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          refs=()
+          for arch in amd64 arm64; do
+            candidate="$IMAGE:candidate-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$arch"
+            docker tag "runtime-smoke:$arch" "$candidate"
+            push_log="$RUNNER_TEMP/push-$arch.log"
+            docker push "$candidate" | tee "$push_log"
+            digest=$(awk '/ digest: sha256:/ {print $3}' "$push_log")
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            ref="$IMAGE@$digest"
+            config_id=$(docker buildx imagetools inspect --raw "$ref" | jq -er '.config.digest')
+            test "$config_id" = "$(cat "$RUNNER_TEMP/verified/runtime-$arch/config-digest")"
+            refs+=("$ref")
+          done
+
+          tags=("$IMAGE:sha-$revision")
+          if [[ -n "$version" ]]; then
+            tags+=("$IMAGE:$version")
+          else
+            main_tip=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            if [[ "$main_tip" == "$revision" ]]; then tags+=("$IMAGE:latest"); fi
+          fi
+          options=()
+          for tag in "${tags[@]}"; do options+=(--tag "$tag"); done
+          metadata="$RUNNER_TEMP/published.json"
+          docker buildx imagetools create "${options[@]}" --metadata-file "$metadata" "${refs[@]}"
+          index_digest=$(jq -er '."containerimage.descriptor".digest' "$metadata")
+          [[ "$index_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect --raw "$IMAGE@$index_digest" |
+            jq -e --arg amd64 "${refs[0]##*@}" --arg arm64 "${refs[1]##*@}" '
+              (.manifests | length) == 2 and
+              all(.manifests[]; .platform.os == "linux") and
+              (([.manifests[] | {key: .platform.architecture, value: .digest}] | from_entries)
+                == {amd64: $amd64, arm64: $arm64})
+            '
+          {
+            printf '### Published runtime\n\nCommit: `%s`\n\nImage: `%s@%s`\n\n' "$revision" "$IMAGE" "$index_digest"
+            printf -- '- `%s`\n' "${tags[@]}" "${refs[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"

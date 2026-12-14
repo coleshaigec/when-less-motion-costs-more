@@ -8,11 +8,12 @@ Matplotlib uses Agg for headless rendering. The default image user is numeric UI
 
 ```sh
 make image
-make demo-container
+make demo-container IMAGE=ghcr.io/coleshaigec/when-less-motion-costs-more:local
 ```
 
-The default local image reference is `ghcr.io/coleshaigec/when-less-motion-costs-more:local`.
-Both targets accept `IMAGE` as an override. The build uses the Docker daemon's native
+The default build tag is `ghcr.io/coleshaigec/when-less-motion-costs-more:local`.
+`make pull` and `make demo-container` default to the same repository's `:latest` tag.
+All three targets accept `IMAGE` as an override. The build uses the Docker daemon's native
 platform. It can fetch the pinned parent images, locked Python distributions, and FFmpeg
 packages. The lockfile fixes Python versions and distributions. FFmpeg and its system
 dependencies resolve from Debian repositories at image build time.
@@ -73,3 +74,52 @@ Both runs rendered the same 420 simulated seconds. These single-run timings span
 different environments and contemporaneous host loads. The pinned Python and uv image
 indexes were inspected and both contain Linux AMD64 and ARM64 variants. Native AMD64
 execution of this runtime remains to be verified in CI.
+
+### Continuous delivery
+
+The [Verify workflow](../.github/workflows/verify.yml) keeps the existing development
+checks and runs a 60-second, fixed-seed smoke test on native AMD64 and ARM64 runners.
+Each job exports one runtime archive, loads it for the smoke test, validates the
+scientific outputs, and fully decodes the MP4. Eligible push jobs upload that same
+archive and its image configuration digest.
+
+Pull requests get the same verification jobs. Push triggers cover `main` and stable
+version tags. The workflow cancels superseded runs for the same ref and uses separate
+build caches for AMD64 and ARM64.
+
+Publication requires the development checks and both runtime matrix jobs to pass on
+a push to the canonical repository's main branch or a release tag. Only the publisher
+has `packages: write`, and it uses GitHub's built-in `GITHUB_TOKEN`. The publisher
+checks the archive hashes, loads the tested images, pushes candidate images, then
+checks each registry manifest against the configuration digest from its tested archive. It
+assembles the index from the two candidate manifest digests and verifies the platform
+mapping. The run summary records the index digest and its source commit.
+
+Each publication gets `sha-<full-commit>`. The current verified main tip also gets
+`latest`. Stable Git tags of the form `vMAJOR.MINOR.PATCH` publish the matching image
+tag. All tags are mutable, including source-traceability tags when a build is repeated.
+The index digest is the immutable reference. [Docker image index documentation](https://docs.docker.com/reference/cli/docker/buildx/imagetools/create)
+
+For the first release, review and authorize a commit and push to `main` in the canonical
+repository. After all three checks and the publisher succeed, open the package settings
+on GitHub and confirm the package is public and this repository has Actions access.
+Record the digest from the workflow summary and verify the two platforms and anonymous
+access from a Docker client that has no GHCR credentials. [GHCR access and visibility](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
+
+```sh
+docker buildx imagetools inspect ghcr.io/coleshaigec/when-less-motion-costs-more:latest
+printf 'Paste the full sha256 digest from the workflow summary: '
+read -r digest
+ref="ghcr.io/coleshaigec/when-less-motion-costs-more@$digest"
+make pull IMAGE="$ref"
+make demo-container IMAGE="$ref"
+```
+
+Local verification passed actionlint and Bash syntax checks. The CI smoke checks passed
+against the existing Linux ARM64 runtime, including all eight Parquet files and full
+decoding of the 31-frame MP4. A small Docker fixture exercised the archive export, load,
+checksum, and configuration-digest extraction. A network-free mock of the publisher
+checked main-tip, old-main and release tags, and rejected a malformed tag, a corrupted
+archive, a failed upload and a registry configuration-digest mismatch. Workflow
+execution on GitHub, native AMD64 execution, publication and anonymous pulls remain
+pending the first authorized push.

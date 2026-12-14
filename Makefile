@@ -2,7 +2,10 @@
 
 export DEV_UID := $(shell id -u)
 export DEV_GID := $(shell id -g)
-export IMAGE ?= ghcr.io/coleshaigec/when-less-motion-costs-more:local
+RUNTIME_REPOSITORY := ghcr.io/coleshaigec/when-less-motion-costs-more
+
+image: export IMAGE ?= $(RUNTIME_REPOSITORY):local
+pull demo-container: export IMAGE ?= $(RUNTIME_REPOSITORY):latest
 
 demo demo-container: export DEMO_ARCH ?= centralized
 demo demo-container: export DEMO_SEED ?= 16956369216783012111
@@ -10,14 +13,15 @@ demo demo-container: export DEMO_HORIZON ?= 420
 demo demo-container: export DEMO_OUTPUT ?= outputs/demo
 demo demo-container: export DEMO_FORMAT ?= auto
 
-.PHONY: help demo image demo-container build shell format lint typecheck test verify
+.PHONY: help demo image pull demo-container build shell format lint typecheck test verify
 
 help:
 	@printf '%s\n' \
 		'make help       List available targets' \
 		'make demo       Run a short fleet simulation and render an animation' \
-		'make image      Build the scientific runtime image locally (IMAGE overrides tag)' \
-		'make demo-container  Run the same demo in the runtime image' \
+		'make image      Build the runtime as :local (IMAGE overrides)' \
+		'make pull       Pull the published runtime :latest (IMAGE overrides)' \
+		'make demo-container  Run the demo with :latest (IMAGE overrides)' \
 		'                Demo overrides: DEMO_ARCH, DEMO_SEED, DEMO_HORIZON, DEMO_OUTPUT, DEMO_FORMAT' \
 		'make build      Build the development image' \
 		'make shell      Open a Bash shell in the development container' \
@@ -32,6 +36,9 @@ demo:
 
 image:
 	docker build --target runtime --tag "$$IMAGE" .
+
+pull:
+	docker pull "$$IMAGE"
 
 demo-container:
 	@set -eu; \

@@ -1,5 +1,7 @@
 # When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets
 
+[![Verify](https://github.com/coleshaigec/when-less-motion-costs-more/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/coleshaigec/when-less-motion-costs-more/actions/workflows/verify.yml)
+
 When mobile robots share aisles and docks with people and other robots, a short route can still leave a workstation waiting for material. This research platform studies how centralized and decentralized fleet coordination affect production expenditure under changing demand, pedestrian traffic, and deadline pressure.
 
 The platform couples online economic planning with discrete-event simulation. Both architectures share one production and execution model, with trajectories, resource conflicts, and order histories recorded for offline analysis.
@@ -24,14 +26,18 @@ make demo DEMO_ARCH=decentralized DEMO_SEED=42 DEMO_HORIZON=90 DEMO_OUTPUT=outpu
 
 ### Docker quick start
 
-With Docker running, build the runtime once and launch the same demonstration.
+With Docker and GNU Make, pull the published runtime and run the demo. The image targets Linux AMD64 and ARM64, including Linux containers on Docker Desktop. The container supplies Python 3.12 and FFmpeg.
 
 ```sh
-make image
+git clone https://github.com/coleshaigec/when-less-motion-costs-more
+cd when-less-motion-costs-more
+make pull
 make demo-container
 ```
 
-The runtime includes Python 3.12 and FFmpeg, so the default container run writes `fleet.mp4`. All `DEMO_*` overrides apply. The container is removed after the demo, and the animation, summary, and telemetry remain under the host's `DEMO_OUTPUT`. Set `IMAGE=your-tag` on both commands to use a different local image reference. [Runtime and direct CLI usage](docs/runtime.md)
+The published image is `ghcr.io/coleshaigec/when-less-motion-costs-more:latest`. Anonymous pulls are available once the package is public. The default container demo writes `fleet.mp4`, the summary, and telemetry under the host's `DEMO_OUTPUT`. All `DEMO_*` overrides apply.
+
+`make image` builds the `:local` tag. To run it, use `make demo-container IMAGE=ghcr.io/coleshaigec/when-less-motion-costs-more:local`. For reproducible execution, pass an `IMAGE` reference with an immutable `@sha256:…` digest to both `make pull` and `make demo-container`. Tags such as `:latest` can move. [Runtime and release details](docs/runtime.md)
 
 ## Simulation environment
 
@@ -84,7 +90,7 @@ The experiments leave the benefit of economic valuation relative to a convention
 
 ## Engineering and reproduction
 
-The lockfile pins the Python environment. The Docker-based CI workflow runs formatting, lint, type checks, and pytest. Tests cover event ordering, trajectories, resource contention, random streams, persistence, and replay. [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
+The lockfile pins the Python environment. CI runs formatting, lint, type checks, and pytest, plus a 60-second runtime smoke test on each target architecture. GHCR publication uses the verified images after these jobs pass. [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
 
 Experiments use JSON run specifications and named random streams derived from a root seed and replication ID. Matched architectures share scenario seeds. The batch runner records configuration, run identity, and completion state, and can retry interrupted attempts. The recorder streams versioned Parquet tables for production, communication, execution, workforce, and trajectories. Analysis and replay read those artifacts independently of the running simulator.
 
