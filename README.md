@@ -88,25 +88,26 @@ The experiments leave the benefit of economic valuation relative to a convention
 - **Motion and obstruction.** Greater realized travel accompanied lower expenditure in **79 of 168** comparisons. In that exploratory subset, the median differences were **5.48 km** more travel and **1.53 million synthetic cost units** less expenditure. Persistent physical obstruction can dominate economic performance. Neither architecture guarantees productive liveness.
 - **Deadline pressure rarely changed terminal throughput.** Production completion counts were unchanged in **69 of 72** matched rush/reference comparisons. At 0.85 offered load, the mean urgency interaction was +358,231 synthetic cost units with an SE of 555,526.
 
-## Engineering and reproduction
+## Compute and reproduction
+
+| Workflow | Input and cost |
+| --- | --- |
+| `make demo` or `make demo-container` | One illustrative 420-second simulation and a 14.1-second animation. Measured command time was 102.43 s natively on macOS ARM64 with GIF and 59.98 s in Linux ARM64 Docker with MP4. Docker reported a 2.48 GB runtime image. |
+| `make smoke BUNDLE=path/to/extracted-bundle` | Two 300-second scientific runs, using the bundle's smoke manifest and catalogue. The runtime writes resumable outputs to `outputs/science-smoke` by default. |
+| `make figures BUNDLE=path/to/extracted-bundle` | Archived numerical inputs and the bundle's Python 3.12 plotting environment. The recorded clean regeneration took 42.19 s and produced 27 PDFs plus 27 PNGs. |
+| Full experimental reproduction | 336 eight-hour workdays, totaling **2,688 simulated operating hours**. The original campaign used three 112-task Grid Engine arrays on Boston University's Shared Computing Cluster, with one slot per task and a concurrency limit of 12 per array. |
+
+The original 336 completed runs sum to **2.97 hours of per-run execution wall time**. The median was **25.06 s** per run, the 95th percentile **77.74 s**, and the range **4.65–151.83 s**. Retrieved production run files total **730 MB**, including **724 MB** of telemetry and summaries. Parallel tasks contribute separately to the summed time. Production CPU-hours, queue delays and elapsed campaign wall time are unavailable from the retained records. [Measurement sources and reproduction commands](docs/reproduction.md)
+
+The published runtime supports new experiments. Exact manuscript figure reproduction uses the separate checksum-pinned bundle. Full manuscript reruns use the scientific source frozen at `154f4f2fe35b9b9178f0a8e6f08e43f36ed57ff4`, the locked environment, and the original catalogue and manifests. The bundle was prepared separately from the Git checkout, and a public download location has yet to be verified.
+
+## Engineering
 
 The lockfile pins the Python environment. CI runs formatting, lint, type checks, and pytest, plus a 60-second runtime smoke test on each target architecture. GHCR publication uses the verified images after these jobs pass. [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
 
 Experiments use JSON run specifications and named random streams derived from a root seed and replication ID. Matched architectures share scenario seeds. The batch runner records configuration, run identity, and completion state, and can retry interrupted attempts. The recorder streams versioned Parquet tables for production, communication, execution, workforce, and trajectories. Analysis and replay read those artifacts independently of the running simulator.
 
-**Paper figures.** From the root of the separately supplied paper artifact bundle, use a Python 3.12 environment with the bundle's `requirements.txt` installed and run `python main_results.py`. This regenerates figures from checksum-pinned numerical inputs without rerunning simulation. The bundle and original telemetry are separate from the Git checkout.
-
-**Full campaign.** The same bundle includes the scientific source at the campaign revision, its lockfile, the original manifests, and the route catalogue. From the extracted bundle root, run the following to execute the 336-run campaign locally. Allow substantially more time and storage than for the demonstration. The original campaign ran in job arrays on Boston University's Shared Computing Cluster.
-
-```sh
-cd reproduce
-uv sync --locked --no-dev
-OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 uv run --locked --no-dev \
-    python -m autonomy_at_scale.experiment inputs/campaign.json \
-    inputs/route-catalogue.npz results --workers 1 --retry
-```
-
-The bundle also includes `inputs/smoke.json` for a two-run check with the pinned inputs. A different numerical backend or operating system can change run identities or numerical results.
+Use `make experiment` with an explicit manifest, catalogue, and output directory. `make status` reads recorded progress, and `make analyze` runs the existing offline batch analyzer. The original full campaign requires explicit acknowledgment in the container interface. [Experiment and analysis interface](docs/reproduction.md)
 
 ## Repository map
 

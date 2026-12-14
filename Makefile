@@ -5,7 +5,7 @@ export DEV_GID := $(shell id -g)
 RUNTIME_REPOSITORY := ghcr.io/coleshaigec/when-less-motion-costs-more
 
 image: export IMAGE ?= $(RUNTIME_REPOSITORY):local
-pull demo-container: export IMAGE ?= $(RUNTIME_REPOSITORY):latest
+pull demo-container smoke experiment status analyze: export IMAGE ?= $(RUNTIME_REPOSITORY):latest
 
 demo demo-container: export DEMO_ARCH ?= centralized
 demo demo-container: export DEMO_SEED ?= 16956369216783012111
@@ -13,7 +13,19 @@ demo demo-container: export DEMO_HORIZON ?= 420
 demo demo-container: export DEMO_OUTPUT ?= outputs/demo
 demo demo-container: export DEMO_FORMAT ?= auto
 
-.PHONY: help demo image pull demo-container build shell format lint typecheck test verify
+smoke experiment status analyze figures: export BUNDLE ?=
+smoke experiment: export MANIFEST ?=
+smoke experiment: export CATALOGUE ?=
+smoke experiment: export WORKERS ?= 1
+smoke experiment: export RETRY ?= 0
+experiment: export ACK_FULL_CAMPAIGN ?= 0
+smoke: export OUTPUT ?= outputs/science-smoke
+experiment status analyze: export OUTPUT ?=
+analyze: export BATCH ?=
+analyze: export ANALYSIS_OUTPUT ?=
+figures: export FIGURE_PYTHON ?= .venv/bin/python
+
+.PHONY: help demo image pull demo-container smoke experiment status analyze figures build shell format lint typecheck test verify
 
 help:
 	@printf '%s\n' \
@@ -23,6 +35,12 @@ help:
 		'make pull       Pull the published runtime :latest (IMAGE overrides)' \
 		'make demo-container  Run the demo with :latest (IMAGE overrides)' \
 		'                Demo overrides: DEMO_ARCH, DEMO_SEED, DEMO_HORIZON, DEMO_OUTPUT, DEMO_FORMAT' \
+		'make smoke      Run the two-run smoke (BUNDLE or MANIFEST and CATALOGUE)' \
+		'make experiment Run MANIFEST with CATALOGUE into OUTPUT (WORKERS defaults to 1)' \
+		'                RETRY=1 resumes noncomplete attempts, ACK_FULL_CAMPAIGN=1 permits the full campaign' \
+		'make status     Count run states under OUTPUT' \
+		'make analyze    Analyze BATCH from OUTPUT into a fresh ANALYSIS_OUTPUT' \
+		'make figures    Run the figure entrypoint in BUNDLE with FIGURE_PYTHON' \
 		'make build      Build the development image' \
 		'make shell      Open a Bash shell in the development container' \
 		'make format     Apply Ruff formatting to source and tests' \
@@ -55,6 +73,9 @@ demo-container:
 		--mount "type=bind,source=$$output,target=/workspace/outputs" \
 		-e DEMO_ARCH -e DEMO_SEED -e DEMO_HORIZON -e DEMO_FORMAT \
 		-e DEMO_OUTPUT=/workspace/outputs "$$IMAGE" python scripts/demo.py
+
+smoke experiment status analyze figures:
+	sh scripts/science.sh $@
 
 build:
 	docker compose build dev
