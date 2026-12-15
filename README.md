@@ -6,27 +6,11 @@ When mobile robots share aisles and docks with people and other robots, a short 
 
 The platform couples online economic planning with discrete-event simulation. Both architectures share one production and execution model, with trajectories, resource conflicts, and order histories recorded for offline analysis.
 
-<img src="docs/assets/facility-schematic.png" width="600" alt="Simulated facility showing receiving, dispatch, four production areas, robot routes, pedestrian crossings, parking buffers, and a narrow passage.">
+<img src="docs/assets/fleet-demo.gif" width="480" alt="A simulated five-robot fleet transports production orders through a facility with pedestrian crossings.">
 
 ## Quick start
 
-From the repository root, run with GNU Make, Python 3.12, and `uv` on Linux or macOS.
-
-```sh
-make demo
-```
-
-The target uses the locked Python environment, builds a route catalogue, runs 420 simulated seconds with centralized planning and a fixed seed, then renders a roughly 14-second animation headlessly. It writes a new `outputs/demo/run-*` directory on every invocation and prints the exact animation path. Open `fleet.mp4` or `fleet.gif` in a media player or browser. The run directory also contains `telemetry/central-summary.json` and the recorded JSON and Parquet files.
-
-```sh
-make demo DEMO_ARCH=decentralized DEMO_SEED=42 DEMO_HORIZON=90 DEMO_OUTPUT=outputs/demo-d
-```
-
-`DEMO_HORIZON` accepts up to 600 simulated seconds and `DEMO_OUTPUT` sets the parent directory for new runs. `DEMO_FORMAT=auto` uses MP4 when FFmpeg is on `PATH` and GIF otherwise. Set `DEMO_FORMAT=gif` to use the locked Python dependencies alone, or `DEMO_FORMAT=mp4` to require FFmpeg with H.264 encoding.
-
-### Docker quick start
-
-With Docker and GNU Make, pull the published runtime and run the demo. The image targets Linux AMD64 and ARM64, including Linux containers on Docker Desktop. The container supplies Python 3.12 and FFmpeg.
+With Docker and GNU Make, pull the runtime and run the demo. The image supports Linux AMD64 and ARM64, including Linux containers on Docker Desktop. Python 3.12 and FFmpeg are included.
 
 ```sh
 git clone https://github.com/coleshaigec/when-less-motion-costs-more
@@ -35,9 +19,9 @@ make pull
 make demo-container
 ```
 
-The published image is `ghcr.io/coleshaigec/when-less-motion-costs-more:latest`. Anonymous pulls are available once the package is public. The default container demo writes `fleet.mp4`, the summary, and telemetry under the host's `DEMO_OUTPUT`. All `DEMO_*` overrides apply.
+The [GHCR runtime](https://github.com/coleshaigec/when-less-motion-costs-more/pkgs/container/when-less-motion-costs-more) runs 420 simulated seconds with centralized planning and a fixed seed. Open `fleet.mp4` in the printed host run directory under `outputs/demo/`. The same directory contains `telemetry/central-summary.json` and Parquet telemetry. Set `DEMO_OUTPUT` to change the parent directory.
 
-`make image` builds the `:local` tag. To run it, use `make demo-container IMAGE=ghcr.io/coleshaigec/when-less-motion-costs-more:local`. For reproducible execution, pass an `IMAGE` reference with an immutable `@sha256:…` digest to both `make pull` and `make demo-container`. Tags such as `:latest` can move. [Runtime and release details](docs/runtime.md)
+For native execution with GNU Make, Python 3.12 and `uv`, run `make demo`. A local Docker build is available through `make image`. Both demo targets accept architecture, seed, horizon, output and format overrides. Tags such as `:latest` can move. Pin a published `@sha256:…` index digest with the `IMAGE` override when an exact image is required. [Native setup, overrides, and image references](docs/runtime.md)
 
 ## Simulation environment
 
@@ -45,7 +29,7 @@ The published image is `ghcr.io/coleshaigec/when-less-motion-costs-more:latest`.
 - **Shared industrial space.** The study uses five robots on a directed graph in a synthetic 60 m × 100 m facility with receiving, dispatch, four production areas, parking buffers, a perimeter bypass, crossings, and a narrow passage. Dock access, handling and resource occupancy can delay or stop transport.
 - **Pedestrian disturbances.** A finite workforce follows a shift and break schedule on a separate walking graph. Robots yield at shared space, and the simulator records stops, blocked time, contact episodes, and sustained wait-for cycles.
 
-The model assumes piecewise-linear motion, local sensing, and instantaneous braking. Its outputs describe behavior under these simulated assumptions. [Facility execution model](docs/models/robot-execution.md) · [Pedestrian model](docs/models/pedestrian-dynamics.md)
+The model assumes piecewise-linear motion, local sensing, and instantaneous braking. The stop controller cannot prevent a pedestrian from approaching a stationary robot. [Facility and simulation](docs/system.md) · [Robot execution](docs/models/robot-execution.md) · [Pedestrian model](docs/models/pedestrian-dynamics.md)
 
 ## Architecture and decision authority
 
@@ -79,7 +63,7 @@ The common execution layer authorizes physical movement, manages commitments and
 
 The study completed **336 eight-hour realizations**, forming **168 matched C/D pairs**. Each treatment cell used 12 shared replication seeds. One experiment varied demand from 0.5× to 2× and compared nominal pedestrian traffic with no trips. The other compared ordinary-only demand with a 10% rush probability and halved deadline allowance for rush orders at nominal workstation loads of 0.30, 0.60, and 0.85. Expenditure includes holding and lateness accrued by unfinished orders through the simulation horizon.
 
-The experiments leave the benefit of economic valuation relative to a conventional distance- or time-minimizing planner unmeasured.
+The experiments leave the benefit of economic valuation relative to a conventional distance- or time-minimizing planner unmeasured. [Experimental design and measurement definitions](docs/experiments.md)
 
 <img src="docs/assets/paired-economic-results.png" width="730" alt="Four plots of paired expenditure differences and interactions with replication standard errors, across arrival multipliers and offered station loads.">
 
@@ -103,7 +87,7 @@ The published runtime supports new experiments. Exact manuscript figure reproduc
 
 ## Engineering
 
-The lockfile pins the Python environment. CI runs formatting, lint, type checks, and pytest, plus a 60-second runtime smoke test on each target architecture. GHCR publication uses the verified images after these jobs pass. [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
+The lockfile pins the Python environment. CI runs formatting, lint, type checks, and pytest, plus a 60-second runtime smoke test on each target architecture. GHCR publication uses the verified images after these jobs pass. [Technical documentation](docs/README.md) · [CI workflow](.github/workflows/verify.yml) · [Makefile](Makefile)
 
 Experiments use JSON run specifications and named random streams derived from a root seed and replication ID. Matched architectures share scenario seeds. The batch runner records configuration, run identity, and completion state, and can retry interrupted attempts. The recorder streams versioned Parquet tables for production, communication, execution, workforce, and trajectories. Analysis and replay read those artifacts independently of the running simulator.
 
@@ -123,4 +107,6 @@ outputs/              Local generated artifacts, excluded from Git
 
 ## Research and citation
 
-Cole H. Shaigec, Boston University. *When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets*. Research manuscript and accompanying software. [Repository](https://github.com/coleshaigec/when-less-motion-costs-more)
+Cole H. Shaigec, Boston University (2026). *When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets*. Research manuscript and accompanying software. [Citation metadata](CITATION.cff)
+
+No software license is currently specified. Contact the author about reuse or redistribution.

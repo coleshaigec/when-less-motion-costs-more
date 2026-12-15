@@ -1,14 +1,11 @@
 # Production lifecycle and economics
 
-P2.4b is the production part of the requested P2.4 package. P2.4a remains the
-accepted information infrastructure. Production receives immutable, caller-
-specified routes with ordered station operations and explicit transport legs,
-including final dispatch where required. There is no production route catalogue
-or approved sampling parameter set in the committed baseline. Operations,
-handling law parameters, terminal access vertices and job attributes are
-therefore inputs. The production model does not define a new arrival law.
-Future arrivals remain a hidden-regime MMPP (ENG-024). Test harness jobs and
-rates are synthetic fixtures.
+Production receives ordered station operations and explicit transport legs,
+including final dispatch where required. Routes, service laws, access
+vertices and job attributes are inputs to the production kernel. The workday
+entrypoint supplies the six recurring flow templates and the hidden-regime
+Markov-modulated arrival process described in the
+[experimental methodology](../experiments.md).
 
 A job identity is assigned by the release source and released in increasing
 identity order, independent of coordination. It owns one active operation or

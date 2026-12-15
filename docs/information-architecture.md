@@ -1,53 +1,27 @@
-# Information architecture scope decision
+# Information architecture
 
-## Accepted research scope
+The shared transport delivers immutable observations within the discrete-event
+engine. The centralized and decentralized controllers register different
+channels. Neither controller can inspect pending messages or the future
+event calendar through its planner interface.
 
-Information architecture is a necessary architectural specification and an
-nominal experimental control. It may also serve as an optional sensitivity-analysis
-dimension interacting with the two primary experiments, pedestrian disturbances
-and rush-job propagation. The researcher has removed it from the standalone
-research contributions.
-
-## Submission-critical boundary
-
-Sophisticated communication scheduling, Bayesian state estimation and explicit
-network simulation are outside the submission-critical scope.
-
-## Unresolved specification
-
-The approved information permissions and transport semantics are specified below.
-The exact domain-level publication rules and belief inputs remain unresolved.
-A future job-arrival MMPP has a hidden Markov regime. Inference must condition
-on authorized observations and cannot assume a known constant arrival intensity.
-Robot time to availability is a composite stochastic quantity. Its conditional
-law remains open, even if individual service durations are Erlang.
-
-## P2.4a approved observability
-
-| Quantity | Centralized coordinator | Decentralized robot \(i\) |
+| Information or authority | Centralized planner | Decentralized robot |
 | --- | --- | --- |
-| Own robot physical state | Not applicable | Immediate |
-| Other robot physical states | Latest communications | Latest communications |
-| Commands issued by self | Immediate | Immediate |
-| Confirmed execution state | Latest communications | Immediate for self, delayed for others |
-| Production operation completions | Immediate ERP notification | Latest communications |
-| Released transport requests | Immediate ERP notification | Latest communications |
-| Physical transport completion | Latest communications | Immediate for self, delayed for others |
-| Pedestrian physical state | Latest communicated observations | Immediate within local sensing envelope, communicated otherwise |
-| Scheduled breaks and shifts | Known | Known |
-| Future stochastic arrivals | Model-conditioned forecast | Model-conditioned forecast |
-| Residual service times | Conditional distribution | Conditional distribution given local information |
-| Future regime changes | Model-conditioned forecast | Model-conditioned forecast |
-| Job priority | Computed from available state | Computed from available state |
-| Physical resource reservations | Authoritative protocol | Authoritative protocol |
+| Production operations and available requests | Ideal-latency ERP notifications and central request access | Delayed ERP notifications, delivered request IDs and own assignment |
+| Robot reports | Delayed pose and execution reports | Immediate own execution state, delayed peer reports and local sensing |
+| Physical completion | Delayed transactions | Immediate own execution notices and delayed completion transactions |
+| Observability of pedestrians | Crossing-delay estimates from delivered reports | Local sensed pedestrians and local crossing-delay estimates |
+| Assignment authority | Fleet assignments and eligible pre-pickup transfers | Claims and route proposals for itself |
+| Physical resource ownership | Common execution arbiter | Common execution arbiter |
 
-This matrix defines permissions and intent. The implementation supplies a
-transport and a decision-epoch view. The trusted source integration selects
-the authorized fields and explicitly registers each source–recipient–stream
-channel. It does not compute domain fields, sense pedestrians, publish on a
-schedule, or authorize physical actions. The actual producers, schemas,
-publication schedules, numerical communication parameters, and sensing geometry
-remain to be specified. Delayed observations carry no physical permission.
+The nominal delayed channel has Erlang shape 2 and mean one simulated second.
+The source producers and channels are wired in
+[centralized.py](../src/autonomy_at_scale/centralized.py) and
+[decentralized.py](../src/autonomy_at_scale/decentralized.py). Observations
+support a deterministic forecast over available state. Future stochastic
+arrivals, hidden regimes and sampled future service or clearance times are
+outside the planning interface. A delayed observation confers no physical
+permission.
 
 ## Implemented mathematical semantics
 
@@ -60,8 +34,7 @@ a_m=s_m+\delta_m,\qquad
 \]
 The second Erlang argument is a rate. The shape is a positive integer and
 the mean finite and strictly positive. IdealLatency explicitly sets
-\(\delta_m=0\), without a variate draw. Nonzero latency test values are
-fixtures. A sampled positive latency that cannot advance binary64 time is
+\(\delta_m=0\), without a variate draw. A sampled positive latency that cannot advance binary64 time is
 rejected rather than silently made immediate.
 
 The message value is a plain immutable snapshot of authorized data at \(s_m\):
@@ -97,8 +70,8 @@ External owners can retain captured views or consumed batches at their discretio
 
 ## Calendar, randomness and recording
 
-The accepted phase 40 delivers information after phase-20 physical and phase-30
-operational events and before phase-50 decisions. Within a phase, the calendar
+Phase 40 delivers information after exogenous physical events at phase 20 and
+operational events at phase 30 and before phase-50 decisions. Within a phase, the calendar
 orders by insertion sequence. A zero-delay publication at the current timestamp
 uses \(\max(40,p)\) for the current phase \(p\), so a later phase can publish
 without rewinding the calendar. An already queued same-phase query can run before

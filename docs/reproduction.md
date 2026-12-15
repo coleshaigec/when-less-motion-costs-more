@@ -1,6 +1,6 @@
 # Experiment orchestration and manuscript reproduction
 
-The [Docker quick start](../README.md#docker-quick-start) runs a short animation. The
+The [Docker quick start](../README.md#quick-start) runs a short animation. The
 commands below serve scientific runs, offline analysis, and manuscript reproduction.
 The container targets use an already pulled or built runtime, accept `IMAGE`, and
 run offline with the host user's UID and GID. See [runtime access](runtime.md).
@@ -68,8 +68,8 @@ and retained telemetry.
 
 ## Manuscript figures and pinned experiments
 
-The manuscript reproduction bundle was prepared as a separate ZIP. No public
-download location has been verified. With an extracted copy, create the Python
+The manuscript reproduction bundle is separate from the repository. No public
+download is currently listed in GitHub Releases. With an extracted copy, create the Python
 3.12 plotting environment described in the bundle's README. The default
 `FIGURE_PYTHON` is `.venv/bin/python` inside the bundle. An absolute path to a
 different environment with the same pinned versions is also supported.
@@ -81,6 +81,24 @@ make figures BUNDLE=/path/to/extracted-bundle
 This calls the bundle's `main_results.py` in that environment and writes beneath
 `BUNDLE/figures`. The entrypoint verifies archived numerical inputs. Figure
 regeneration uses the archived results without starting the simulator.
+
+### Archive identity and distribution
+
+The retained `ME570-code-submission.zip` is 1,702,147 bytes and contains
+121 files. Its SHA-256 is
+`c660c79e3973c419df179dc29df30f33892677b7227fb1552d8b45a0d750475d`.
+It contains the figure entrypoint, 27 figure definitions, archived numerical
+inputs, geometry and plotting code, extraction provenance, and the pinned
+simulator, catalogue and manifest files. The original raw campaign telemetry
+is separate.
+
+For a public distribution copy, remove private cluster paths and login
+identifiers from the campaign provenance note while retaining the research
+revision, deployment evidence and scientific input hashes. Preserve the
+original archive separately. Verify the bundled input hashes and record a new
+size and SHA-256 for the public ZIP. Attach that ZIP and its checksum to the
+versioned [GitHub Release](https://github.com/coleshaigec/when-less-motion-costs-more/releases),
+then link to the actual asset and record its checksum here.
 
 The bundle's `reproduce/` tree pins scientific revision
 `154f4f2fe35b9b9178f0a8e6f08e43f36ed57ff4`, the Python lock, and the original

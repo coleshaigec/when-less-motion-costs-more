@@ -1,5 +1,24 @@
 # Scientific runtime
 
+## Native development
+
+On Linux or macOS with GNU Make, Python 3.12 and `uv`, run `make demo` from
+the repository root. It creates a new run directory, builds the route
+catalogue and simulates 420 seconds with centralized planning and a fixed
+seed. Headless rendering uses MP4 when FFmpeg is on `PATH`, with GIF as
+the fallback. The command prints the animation and telemetry paths.
+
+```sh
+make demo DEMO_ARCH=decentralized DEMO_SEED=42 DEMO_HORIZON=90 DEMO_OUTPUT=outputs/demo-d
+```
+
+The horizon is capped at 600 simulated seconds. Set `DEMO_FORMAT=gif` to
+use the locked Python environment alone, or `DEMO_FORMAT=mp4` to require
+FFmpeg with H.264 support. Use `make verify` to run formatting, lint,
+type checking and pytest in the development container.
+
+## Container runtime
+
 The Dockerfile's `runtime` target installs the project and its runtime dependencies into
 `/opt/venv` with `uv sync --locked --no-dev --no-editable`. It copies that environment into
 the same digest-pinned Python 3.12 base and installs Debian's FFmpeg for H.264 encoding.
@@ -57,7 +76,7 @@ under the image's default non-root identity.
 | `DEMO_ARCH=bogus` | Make exited with status 2. The mounted output directory contained no run. |
 | Output ownership | After container removal, both runs' outputs belonged to the calling host UID/GID (501:20). The host user copied the media and opened the summary for writing without elevation. |
 
-The default container run matched the saved native P1 run on all 1,923 compared discrete
+The default container run matched the recorded native demonstration on all 1,923 compared discrete
 fields and every compared floating-point value. Checks included the scientific summary,
 Parquet row counts, and selected production, execution, and trajectory fields. Numeric
 tolerances were `1e-8` absolute and `1e-10` relative, allowing small cross-platform
@@ -71,9 +90,8 @@ scientific comparison.
 | Docker Linux ARM64, MP4 | 9.92 s | 9.85 s | 33.78 s | 59.98 s |
 
 Both runs rendered the same 420 simulated seconds. These single-run timings span
-different environments and contemporaneous host loads. The pinned Python and uv image
-indexes were inspected and both contain Linux AMD64 and ARM64 variants. Native AMD64
-execution of this runtime remains to be verified in CI.
+different environments and host loads. Both Linux AMD64 and Linux ARM64
+runtime smoke tests also passed on native GitHub-hosted runners.
 
 ### Continuous delivery
 
@@ -100,26 +118,20 @@ Each publication gets `sha-<full-commit>`. The current verified main tip also ge
 tag. All tags are mutable, including source-traceability tags when a build is repeated.
 The index digest is the immutable reference. [Docker image index documentation](https://docs.docker.com/reference/cli/docker/buildx/imagetools/create)
 
-For the first release, review and authorize a commit and push to `main` in the canonical
-repository. After all three checks and the publisher succeed, open the package settings
-on GitHub and confirm the package is public and this repository has Actions access.
-Record the digest from the workflow summary and verify the two platforms and anonymous
-access from a Docker client that has no GHCR credentials. [GHCR access and visibility](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
+The [verified publication](https://github.com/coleshaigec/when-less-motion-costs-more/actions/runs/49340022419)
+passed the quality gates, both native runtime jobs and publication. A clean
+checkout pulled the image anonymously and ran the default 420-second demo.
+The host received an 83,073-byte MP4 which decoded all 141 frames. The
+published index includes Linux AMD64 and ARM64. The digest below also
+pulled anonymously and ran the experiment CLI. The clean-checkout demo
+completed in 31.51 s of command wall time on the test host. Its summary
+reported three production and three transport completions at 420 simulated
+seconds, and all eight Parquet tables were readable and writable by the
+host user.
 
 ```sh
-docker buildx imagetools inspect ghcr.io/coleshaigec/when-less-motion-costs-more:latest
-printf 'Paste the full sha256 digest from the workflow summary: '
-read -r digest
-ref="ghcr.io/coleshaigec/when-less-motion-costs-more@$digest"
+ref=ghcr.io/coleshaigec/when-less-motion-costs-more@sha256:5e1f61c93e97078edfa09d3bec6c578c22b7bdcd047db516b48b71ddb9918d3e
+docker manifest inspect "$ref"
 make pull IMAGE="$ref"
 make demo-container IMAGE="$ref"
 ```
-
-Local verification passed actionlint and Bash syntax checks. The CI smoke checks passed
-against the existing Linux ARM64 runtime, including all eight Parquet files and full
-decoding of the 31-frame MP4. A small Docker fixture exercised the archive export, load,
-checksum, and configuration-digest extraction. A network-free mock of the publisher
-checked main-tip, old-main and release tags, and rejected a malformed tag, a corrupted
-archive, a failed upload and a registry configuration-digest mismatch. Workflow
-execution on GitHub, native AMD64 execution, publication and anonymous pulls remain
-pending the first authorized push.

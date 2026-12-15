@@ -46,7 +46,7 @@ Communication has no synchronized barrier.
 For an observation generated at \(t_g\), its report age is \(t-t_g\).
 The projection holds delayed poses as estimates, while using every
 recipient's own fresh pose. If a remote robot is sensed within the
-approved sensing disk and its actual position maps to the reported edge
+configured sensing disk and its actual position maps to the reported edge
 or a facility vertex, the projection substitutes the sensed position and
 velocity. It preserves the old timestamp for the packet's other fields.
 Geometry that disagrees with the old edge drops the incompatible
@@ -165,7 +165,7 @@ revisit an edge. Predicted timing never writes a physical reservation.
 The nominal workday did not generate a voluntary candidate. A controlled
 contention fixture verifies exact economic adoption and rejection,
 deliberate waiting, release on communicated occupancy, expiration
-and supersession. See the [verification review](../p3.4-v.md).
+and supersession. See the [verification fixtures](../../tests/test_decentralized_verification.py).
 
 ## Asynchronous clocks
 
@@ -210,8 +210,7 @@ adversely. Unilateral improvement establishes neither global
 monotonic improvement nor convergence. Reactive pedestrian control has
 conditional protections; observed footprint overlaps remain adverse
 scientific outcomes. No general liveness, consensus, global optimum or
-stochastic Bellman optimum is established. The [developmental review](../p3.4.md)
-reports measured times, outcomes and evidence limitations.
+stochastic Bellman optimum is established. [Verification and limitations](../engineering-register.md) summarizes test coverage.
 
 The measured locked five-robot workday took 36.35 s on the development
 host, with 1.875 s in optimization and 147,232 KiB peak RSS. Native host

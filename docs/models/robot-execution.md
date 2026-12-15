@@ -1,6 +1,6 @@
 # Common robot execution
 
-P3.1 implements a single authoritative execution arbiter in the DES. The arbiter decides physical admissibility. Economic assignment, route choice and switching remain separate. The facility geometry, pedestrian stochastic model and economic running-cost function use the accepted specifications.
+A shared execution arbiter in the DES controls physical movement. The arbiter decides physical admissibility. Economic assignment, route choice and switching remain separate. Both planners use the same facility geometry, pedestrian model and running cost.
 
 ## Authoritative state and interfaces
 
@@ -8,7 +8,7 @@ P3.1 implements a single authoritative execution arbiter in the DES. The arbiter
 
 `tentative(robot, edges)` validates directed connectivity and stores a route. `submit(robot, Movement(edge, distance=None))` requests a single immediate directed movement. An omitted distance requests the remaining edge. Planned route edits do not alter active motion. `status(robot)` reports current authoritative pose, velocity, projected longitudinal position, active commitment, local reservation identifiers, blocking epoch, assignment, parent job and load status. `sense(robot)` returns immutable contemporaneous observations. Production operations provide pickup and drop-off service. The existing buffer API retains logical capacity and emergence state.
 
-Trusted composition calls `planner_port(recipient, robot=None, request_streams=())`. The port exposes `capture()` for delivered information, `requests()` for immediate ERP request IDs at central and previously delivered or own request IDs locally, and `assign(request, robot, reassign=False)` for authorized proposals. A local port can propose only its own assignment to an ID it knows. Cross-robot transfer requires central authority and remains pre-pickup only. The local port's `own_state()`, `local_pedestrians()` and `own_notices()` provide only the robot's own execution state and current locally sensed pedestrians. Notices store the latest occurrence by category and include admission, denial, resource change, stop, resume, actual clearance and handling completion. Ordinary central observations come through the configured information transport. No new publication schedule is assumed. `tentative(robot, edges)`, `submit(robot, movement)` and `cancel(robot)` are bounded commands. Cancel clears only queued or blocked requests. The port exposes neither an engine operation nor future event, hidden draw or undelivered message. Python-private attributes are an API boundary within a replication. They are not an isolation sandbox for untrusted code.
+Trusted composition calls `planner_port(recipient, robot=None, request_streams=())`. The port exposes `capture()` for delivered information, `requests()` for immediate ERP request IDs at central and previously delivered or own request IDs locally, and `assign(request, robot, reassign=False)` for authorized proposals. A local port can propose only its own assignment to an ID it knows. Cross-robot transfer requires central authority and remains pre-pickup only. The local port's `own_state()`, `local_pedestrians()` and `own_notices()` provide only the robot's own execution state and current locally sensed pedestrians. Notices store the latest occurrence by category and include admission, denial, resource change, stop, resume, actual clearance and handling completion. Ordinary central observations come through the configured information transport. The scenario establishes publication schedules and channels. `tentative(robot, edges)`, `submit(robot, movement)` and `cancel(robot)` are bounded commands. Cancel clears only queued or blocked requests. The port exposes neither an engine operation nor future event, hidden draw or undelivered message. Python-private attributes are an API boundary within a replication. They are not an isolation sandbox for untrusted code.
 
 ## Kinematics and local sensing
 
@@ -22,7 +22,7 @@ The closed sensing disk includes centers satisfying $\lVert q_o-q_r\rVert\le R_s
 
 $$\lVert \Delta q+\Delta v h\rVert^2-R_s^2=0.$$
 
-Root intervals clipped to the current segment are computed analytically. Future observations remain unavailable until the physical state reaches the sensed range. Segment replacement recomputes affected predictions. Control events carry a robot and token, and obsolete entries are rejected before clock advancement. Close or crossing encounters use P1.2 minimum separation and first contact on the common realized prediction domain, with radius
+Root intervals clipped to the current segment are computed analytically. Future observations remain unavailable until the physical state reaches the sensed range. Segment replacement recomputes affected predictions. Control events carry a robot and token, and obsolete entries are rejected before clock advancement. Close or crossing encounters use analytic minimum separation and first contact on the common realized prediction domain, with radius
 
 $$D_{\rm safe}=r_r+r_o+\epsilon_s.$$
 
@@ -38,19 +38,23 @@ Requests in one arbitration batch are sorted by original request time and robot 
 
 ## Pedestrian crossing control
 
-P3.1b supersedes the P3.1 worst-case full-traversal certificate. P3.1 required the distance from every sensed pedestrian and every potential spawn origin to the expanded swept segment to exceed $v_{p,\max}(\tau_{\rm clear}+\epsilon_t)$, with a sensing radius large enough to cover that entire envelope. P3.1b applies no full-traversal sensing constraint and does not query inactive origins or hidden pedestrian event epochs. Compatibility fields for the old temporal margin and physical maximum speed remain on `Control`, but the temporal margin no longer drives admission. The sensing check requires $R_s>\max(D_{RR},D_{RP})$ under instantaneous, closed-disk sensing.
+The stop controller applies an analytic finite-segment test to observed
+pedestrians. It does not query inactive spawn origins or hidden event epochs.
+Historical control fields for the temporal margin and pedestrian speed bound
+remain for compatibility. Admission requires a sensing radius
+$R_s>\max(D_{RR},D_{RP})$ under instantaneous closed-disk sensing.
 
 For a currently observed center $q_p$ and velocity $v_p$, a robot at $q_r$ proposes forward velocity $v_r$ for one authorized straight kinematic leg of duration $H$. The controller uses
 
 $$r=q_p-q_r,\qquad u=v_p-v_r,\qquad g(h)=\lVert r+hu\rVert^2-D_{RP}^2,\quad 0\le h\le H.$$
 
-The accepted P1.2 minimum-separation and first-contact calculations select the first boundary leading into a strict violation. An initial strictly closing boundary stops motion immediately. A future boundary allows only the preceding safe portion to execute uninterrupted. A nominally tangent encounter or equal nonclosing protective spacing does not force a stop. The $10^{-9}\,\mathrm m$ spatial comparison deals with exact-boundary roundoff. The forecast horizon is capped by the commanded leg and by retesting at earlier actual trajectory changes and analytical sensing boundaries. The safety query constructs the pedestrian prediction from its observed position and velocity only. An internal infrastructure predictor uses authoritative segment validity to place sensing events, while the controller still obtains only current observations at those events.
+The analytic minimum-separation and first-contact calculations select the first boundary leading into a strict violation. An initial strictly closing boundary stops motion immediately. A future boundary allows only the preceding safe portion to execute uninterrupted. A nominally tangent encounter or equal nonclosing protective spacing does not force a stop. The $10^{-9}\,\mathrm m$ spatial comparison deals with exact-boundary roundoff. The forecast horizon is capped by the commanded leg and by retesting at earlier actual trajectory changes and analytical sensing boundaries. The safety query constructs the pedestrian prediction from its observed position and velocity only. An internal infrastructure predictor uses authoritative segment validity to place sensing events, while the controller still obtains only current observations at those events.
 
 At a stop, authoritative position, load, assignment and the reserved sweep remain intact. While pedestrian-stopped, the controller tests the *proposed* continuation for predicted conflict over the remaining leg before restarting. For a putative restart after delay $s$, the condition is equivalent to testing whether $r+s v_p$ is within $D_{RP}$ of the finite segment $[0,-Hu]$. The analytical capsule-exit root places a reconsideration event when the current observed motion supports one. The numerical wake root uses an expanded radius by $10^{-9}\,\mathrm m$ and the next representable time so that the retry is on the separating side. Admission and continuation still use the original protective threshold. A new activation or a change in observed velocity invalidates the previous prediction. A stationary obstacle can wait without periodic polling. Robot-following resumption retains actual robot change and stationary-disk events.
 
 An exogenous pedestrian can reach a stopped robot. Braking neither changes pedestrian motion nor establishes an escape trajectory. A robot interrupted inside a crossing can continue to hold its occupied resource, and other swept movements still conflict with that reserved path. Results establish modeled resource consistency and the fixture outcomes under instantaneous sensing and braking. They do not establish unconditional pedestrian avoidance, robust recursive feasibility, or productive liveness.
 
-The independent monitor retains the accepted P2.1c geometric contact thresholds and schemas. Each episode counts whether a stationary and/or moving robot participated. The flags can overlap for an episode, and an optional execution row records `stationary`, `moving` or `mixed`. These thresholds include the accepted separation margins and should not be interpreted as literal body overlap. If forward contact exists, endpoint contact fails and time reversal loses a floating-point root, bounded bisection brackets the exit after the minimum of the convex squared-separation function. The forward episode remains recorded with the existing point predicate and threshold. The differential root regression reproduces the observed numerical case. The general numerical stress obligation remains open.
+The independent monitor retains geometric protective separation thresholds. Each episode counts whether a stationary and/or moving robot participated. The flags can overlap for an episode, and an optional execution row records `stationary`, `moving` or `mixed`. These thresholds include the accepted separation margins and should not be interpreted as literal body overlap. If forward contact exists, endpoint contact fails and time reversal loses a floating-point root, bounded bisection brackets the exit after the minimum of the convex squared-separation function. The forward episode remains recorded with the existing point predicate and threshold. The differential root regression reproduces the observed numerical case. The general numerical stress obligation remains open.
 
 ## Operational progress and performance
 
@@ -58,11 +62,11 @@ For a blocked motion, the wait-for graph holds a directed dependency on every re
 
 The calendar stores bounded current predictions and commitment identities plus obsolete heap entries. Selective robot-control compaction is triggered by obsolete prediction counts, with threshold $64+2N_r$. Fleet work is driven by physical changes and predicted boundaries. There are no time steps. The current-range implementation still scans external agents and a physical segment update can induce repeated scans across the fleet. Cycle detection searches the current dependency graph from the blocked robots. These costs and the compaction threshold need profiling beyond eight robots. Per-robot current status and accumulated counters replace historical state. `execution.parquet` version 1 stores incremental rows with seconds timestamp, outcome string, nullable robot and commitment IDs, nullable edge ID and nullable reason. The existing writer finalizes it under the same completion protocol as other enabled tables.
 
-## Future decision problem
+## Execution limits
 
-Assignment actions have unique ownership and stop being reversible when pickup starts. Tentative route revision affects only future proposals. An admitted physical action may be stopped by the common safety kernel, and a denied action may wait while other DES processes continue. Useful future decision epochs include observed assignment or completion notifications, movement clearance, a blockage notification and subsequent resource availability. These restrictions apply to all coordination architectures. The future SMDP and policy-visible notification semantics are open. Perfect sensing, exact physical bounds, instantaneous stopping, current sweep granularity and lack of arbitrary external physical interference are modeling assumptions. Neither universal liveness, recursive feasibility, unconditional pedestrian collision avoidance nor industrial safety follows from the fixtures.
+Assignment actions have unique ownership and stop being reversible when pickup starts. Tentative route revision affects only future proposals. An admitted physical action may be stopped by the common safety kernel, and a denied action may wait while other DES processes continue. These restrictions apply to both coordination architectures. Perfect sensing, exact physical bounds, instantaneous stopping, current sweep granularity and lack of arbitrary external physical interference are modeling assumptions. Neither universal liveness, recursive feasibility, unconditional pedestrian collision avoidance nor industrial safety follows from the fixtures.
 
-## Dock egress and common parking execution in P3.3b
+## Dock egress and common parking execution
 
 The common fleet indexes every dock vertex's directly outgoing
 centreline segments. For an incoming request the index retains only
@@ -133,12 +137,10 @@ created. The standard executed-distance integrator prices parking
 motion at the same $\eta$; a retirement-side diagnostic counts its
 distance separately.
 
-No approved numerical buffer-service parameters were found in the
-facility model. The integration fixture explicitly supplies shape 2
+The workday uses an Erlang parking service with shape 2
 and rate $2\,\mathrm{s}^{-1}$ for both entry and exit. Samples use the
 named independent parking stream keyed by robot, action kind and
-per-action draw ordinal. These numbers are not nominal scientific
-calibration. The centralized bridge invokes the shared mechanism after
+per-action draw ordinal. These are synthetic service parameters. The centralized bridge invokes the shared mechanism after
 its normal observed allocation opportunity and on actual buffer or
 commitment events. A parked robot's observed buffer exit is the
 allocation distance anchor; it is not a physical observation of a

@@ -14,10 +14,8 @@ The centralized kernel maps its delivered information $I_k^C$ to an
 approximate state $\widehat X_k^C=\Psi_C(I_k^C)$. Each implemented candidate
 submits future route intentions or deliberate local holds. Neither the
 future state law nor the optimal value function is evaluated. The forecast
-uses an undiscounted deterministic point evaluation, in the accepted units
-of holding, lateness, and distance. This keeps candidate comparison
-consistent with the common interval economic kernel and avoids pretending
-that the deterministic schedule supplies stochastic transition probabilities.
+uses an undiscounted deterministic forecast of holding, lateness and distance
+expenditure in synthetic cost units.
 
 For forecast completion $C_j$ and observed deadline $d_j$, the objective is
 
@@ -26,17 +24,13 @@ $$\widehat J(a)=
 +\eta\sum_r\widehat D_r.$$
 
 The existing capped exponential interval formula removes accrued lateness.
-Parent IDs are deduplicated by the common evaluator. The inputs carry
-future empty and loaded motion. Loaded movement after an uncompleted
-pickup enters as a nominal catalogue distance and downstream duration
-when the assigned robot and both endpoints are observed. Subsequent
-production work uses the existing conditional or nominal mean.
-Known current route and protected remaining prefix enter as scheduled
-distance. Past physical distance is absent from all forecasts. Detailed
-future motion interactions beyond pickup on that not-yet-active loaded
-leg are not yet jointly optimized. The nominal continuation is replaced
-with a real loaded route when pickup completes. This is an explicit
-gap relative to a detailed two-leg forecast.
+Parent IDs are deduplicated by the common evaluator. For an observed
+pre-pickup assignment with both endpoints, the two-leg projection schedules
+the current route, pickup handling, the nominal loaded route and drop-off
+handling. Candidate substitutions vary the current route. After pickup, the
+loaded route becomes eligible for subsequent revision. Downstream processing
+uses conditional or nominal means. The forecast prices the remaining
+protected prefix and future distance.
 
 The criterion satisfies $F_j(t,\mathbb E[C_j])\ne\mathbb E[F_j(t,C_j)]$
 in general. Exact nonlinear evaluation of a deterministic forecast does
@@ -224,20 +218,17 @@ generations, pending holds, delivered state, and bounded counters remain
 in the controller. Economic selection records, when enabled, are
 incrementally persisted through the execution artifact.
 
-The [technical review](../p3.3.md) contains raw-fixture results,
-five-, ten- and twenty-robot timing evidence and the eight-hour
-realization. Parameter values are synthetic. Wall time is measured as
-diagnostic data, without simulated computation delays. Remaining
-limitations include future same-edge merge and logical buffer prediction,
-nominal post-pickup travel prior to the pickup event, finite release
-coverage, out-of-date observations, full production workflow extrapolation,
-and deterministic pedestrian delays. The run evidence establishes no
-general collision avoidance, liveness, global MAPF optimum, economic
-superiority or stochastic Bellman optimality.
+The planner records wall time as a diagnostic. Optimization compute time
+does not delay the simulated decision. Limitations include prediction of
+future same-edge merges, logical buffer transitions, unobserved releases,
+out-of-date observations, downstream production and pedestrian delays.
+These approximations establish neither physical liveness nor a global
+economic optimum. See [verification](../engineering-register.md) for
+tests and benchmark entrypoints.
 
 ## Offline operational replay
 
-P3.3-D renders the completed run through the P2.2 artifact reader. The
+Offline rendering reads completed artifacts. The
 original execution ledger supplies cycle detection times. A replay-only
 observer copies the wait-for state after the existing cycle update and
 the relevant execution state after each DES step. Its sidecar includes
@@ -252,16 +243,12 @@ Cycle arrows represent waiter-to-blocker dependencies. Requested edges
 and protected spans are geometry overlays; positions come from actual
 trajectory records.
 
-## P3.3b operating corrections
+## Parking and loaded continuation
 
-The original seed-570 realization initialized service-dock occupancy
-and never connected idle execution to logical parking. At Receiving
-dock 2 two loaded robots blocked each other's access geometry despite
-an empty exclusive-owner ledger. Dispatch dock 2 also remained
-obstructed by an idle robot. P3.3b activates common logical parking,
-guards occupied dock egress and defers conflicting approaches at the
-current upstream position. [Common execution](robot-execution.md)
-specifies the authoritative geometry, capacity and transition rules.
+The workday uses shared logical parking and an occupied-dock egress
+guard. Conflicting approaches can be held upstream at their current
+positions. [Common execution](robot-execution.md) specifies the geometry,
+capacity and transition rules.
 
 The centralized bridge consumes the same delivered reports. Parked
 robots are eligible using their nominal observed exit portal as the
@@ -273,9 +260,3 @@ loaded route around pickup handling, and then drop-off. It replaces the
 original nominal loaded-tail approximation at those epochs. See the
 [two-leg forecasting model](planning-forecast.md) for schedule,
 continuation and candidate restrictions.
-
-The corrected developmental workload is not a comparative experiment.
-The original obstruction has a direct regression. The workday
-comparison is matched on recorded exogenous realizations. Contacts in
-the corrected run are adverse outcomes and limit any physical-safety
-interpretation, even where production throughput improves.

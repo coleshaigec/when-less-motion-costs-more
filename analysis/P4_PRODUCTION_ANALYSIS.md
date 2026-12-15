@@ -1,6 +1,6 @@
-# P4 production evidence extraction
+# Offline campaign analysis
 
-This package analyzes the 336 completed P4 production realizations offline. It
+This package analyzes the 336 completed production realizations offline. It
 does not run simulation code, alter retrieved campaign artifacts, remove
 operationally impaired realizations, or make experimental superiority claims.
 The machine-readable batch uses the immutable campaign, experiment, and wave
@@ -66,10 +66,8 @@ Source recovery records the implementation as written. The six external flow
 templates each carry one transport leg and one operation at that flow's
 destination. The workload helper assigns one-sixth of stationary-mean arrivals
 to each destination and computes offered load per station (one resource each),
-not a single aggregate utilization. The exact facility source contains six
-such station resources; if another commissioning document specifies four,
-that discrepancy is surfaced for researcher adjudication rather than silently
-normalized.
+not a single aggregate utilization. The implemented workday uses six station resources, with one station at each
+production destination, including Receiving and Dispatch.
 
 ## Outputs
 
@@ -112,43 +110,29 @@ analysis package.
 
 ## Reproduction commands
 
-From the repository root, run the deterministic analytical tests:
+Use Python 3.12 and the repository's pinned `uv` environment. Run the
+deterministic analytical fixtures from the repository root:
 
-```bash
-docker run --rm --platform linux/amd64 --network none --read-only \
-  --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-  -v "$PWD:/audit:ro" -w /audit \
-  -e PYTHONDONTWRITEBYTECODE=1 \
-  -e MPLCONFIGDIR=/tmp/matplotlib \
-  -e XDG_CACHE_HOME=/tmp/cache \
-  -e P4_ANALYSIS_IMAGE_ID=sha256:06733fdab6ade6cbee45a987d6254631f55c73abec3a211938e5a27d9bd825d7 \
-  -e PYTHONPATH=/audit/src \
-  me570:p4-production \
-  /opt/venv/bin/python -m pytest -p no:cacheprovider -q \
-  tests/test_p4_production_analysis.py
+```sh
+uv run --locked python -m pytest -q tests/test_p4_production_analysis.py
 ```
 
-Generate the separate evidence package without writing to the raw campaign:
+The complete extraction requires the six original production manifests, the
+campaign record and all three retrieved `scc-results/output-wave*` trees under
+`CAMPAIGN_ROOT`. It also expects the pinned catalogue at
+`outputs/p3.2-catalogue.npz`, relative to the repository. The extractor
+validates the scientific input hashes before analyzing runs. The separate
+figure bundle contains the numerical results and does not require raw
+telemetry or this extraction step.
 
-```bash
-docker run --rm --platform linux/amd64 --network none --read-only \
-  --tmpfs /tmp:rw,nosuid,nodev,size=128m \
-  -v "$PWD:/audit:ro" \
-  -v "$PWD/outputs/p4-production:/out:rw" \
-  -w /audit \
-  -e PYTHONDONTWRITEBYTECODE=1 \
-  -e MPLCONFIGDIR=/tmp/matplotlib \
-  -e XDG_CACHE_HOME=/tmp/cache \
-  -e P4_ANALYSIS_IMAGE_ID=sha256:06733fdab6ade6cbee45a987d6254631f55c73abec3a211938e5a27d9bd825d7 \
-  -e PYTHONPATH=/audit/src:/audit/analysis \
-  me570:p4-production \
-  /opt/venv/bin/python analysis/p4_production.py \
-  --campaign-root /audit/outputs/p4-production \
-  --output /out/analysis
+```sh
+uv run --locked python analysis/p4_production.py \
+    --campaign-root /path/to/campaign-root \
+    --output outputs/campaign-analysis
 ```
 
-The host supplies the already-verified image ID as metadata; the container
-does not require a Docker socket. The command refuses to overwrite an existing
+The optional `P4_ANALYSIS_IMAGE_ID` environment variable records the image ID
+when analysis is executed inside a pinned container. The command refuses to overwrite an existing
 analysis output directory. It checkpoints per-run derived records under
 `analysis.partial/per-realization/`, atomically updates
 `analysis.partial/analysis-status.json`, and resumes from validated

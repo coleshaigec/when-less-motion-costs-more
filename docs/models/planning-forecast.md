@@ -1,13 +1,10 @@
 # Common planning and deterministic forecast
 
-P3.2 supplies common offline routing, greedy task allocation, reassignment
-comparison and deterministic schedule evaluation. P3.3 orchestration remains
-a separate package. Its approved starting configuration is a 60 s routine
-interval, 120 s detailed horizon and 10 s minimum interval between joint
-optimizations, with exceptional event opportunities. The approved candidate
-family retains the incumbent, substitutes one legal individual route per
-candidate, and can include a Smith-inspired sequencing candidate. P3.2
-does not construct a routine optimization loop or a Smith ordering policy.
+Both architectures use an offline route catalogue, greedy task allocation,
+pre-pickup reassignment comparison and deterministic schedule evaluation.
+The orchestration, forecast information and restricted candidates are
+described in the [centralized](centralized-empc.md) and
+[decentralized](decentralized-empc.md) planner references.
 
 ## Offline catalogue
 
@@ -17,7 +14,7 @@ $G_1$ deletes every edge in the accepted narrow-passage edge set and $G_2$
 deletes every edge in the accepted exposed edge set. A whole routing edge is
 removed when it contains an excluded movement. For instance, both narrow
 directions also occur in the exposure set. This is a route-generation
-restriction and makes no change to the authority or geometry of P3.1b.
+restriction on the catalogue. Physical admission remains with the common arbiter.
 
 In each variant, in lexicographic vertex order, initialize diagonal
 $D^{(0)}_{ii}=0$, available directed arcs $D^{(0)}_{ij}=L_{ij}$, and other
@@ -76,8 +73,7 @@ distance only.
 
 ## Common allocation and reassignment
 
-For each available observed request $a$, with parent $j$, the accepted
-P2.4 projection is $\widehat C_j=t+\widehat R_j$ and priority is
+For each available observed request $a$, with parent $j$, the forecast is $\widehat C_j=t+\widehat R_j$ and priority is
 $h_j+w_j 1_{\{\widehat C_j\ge d_j\}}\min(e^{\beta(\widehat C_j-d_j)},M)$.
 Sort request IDs by decreasing priority and then increasing request ID.
 For the next request, minimize the lexicographic pair
@@ -112,7 +108,7 @@ is separate from any atomic authoritative change of request ownership.
 
 The forecast is a pure consumer of detached, caller-authorized records.
 The DES retains physical ground truth, commitments, active sampled durations
-and production events. The accepted P3.1b planner port and information
+and production events. The bounded planner port and information
 transport provide authorized own/sensed or delivered snapshots. An
 integration caller maps those into observed obligations with observation
 timestamps, released requests, lifecycle eligibility, estimated origins, holds
@@ -120,7 +116,7 @@ and route references. The common functions cannot look up a hidden request,
 read the event calendar or advance physical randomness. They do not infer
 a current pose from stale telemetry. Caller-supplied fixed intervals,
 downstream mean durations and starts are estimates unless independently
-confirmed. A caller may use the accepted P2.4 conditional residual service
+confirmed. A caller may use the conditional residual service
 or nominal estimates and must omit or mark unavailable inputs rather than
 read private draws. There is no automatic universal view builder.
 
@@ -186,7 +182,7 @@ the observed pedestrian-induced wait $w$ even when zero. The finite
 configured table accumulates $(n_{c\sigma},S_{c\sigma})\leftarrow
 (n_{c\sigma}+1,S_{c\sigma}+w)$. Use $S_{c\sigma}/n_{c\sigma}$ when positive
 count and the configured nominal initialization otherwise. Callers distinguish
-the P3.1b pedestrian stop reason from contention or deliberate waiting.
+the pedestrian stop reason from contention or deliberate waiting.
 This is an attribution proxy based on stop reasons. The accumulator does not
 subscribe automatically to all robots or retrieve any hidden or past history.
 Its memory is bounded by known crossing/phase keys. There is no robust
@@ -217,33 +213,22 @@ Future service, travel, contention and crossing delays are simplified.
 Neither operational feasibility of every forecast nor general liveness is
 guaranteed.
 
-# P3.2b integrated realization
-
-This section supersedes the detached forecast-integration description above
-where the capabilities now differ. The earlier P3.2a algorithms and formulas
-remain available and retain their original meanings.
+## Forecast construction from delivered reports
 
 ## Permitted reports and the approximate state
 
 Let $\mathcal I_i(t)$ be the authorized information received by planner $i$
-by time $t$. A local P3.1b port offers a current own execution report and
+by time $t$. A local port offers a current own execution report and
 the existing local sensing interface. A central port offers its own issued
 tentative routes and the observations delivered by its configured channels.
 It cannot request an instantaneous own-robot or fleet physical report.
 An ERP observation can be delivered immediately at the same authoritative
-epoch through the accepted ideal-latency channel. Physical robot and
-transport observations may be carried on delayed channels. The integration
-does not configure publication schedules or bypass the information transport.
-The caller must use channels with the authorized latency and payloads.
-A trusted publication endpoint may construct plain-data execution reports
-and ERP reports without reading private records. An ERP snapshot gives
-job economics, route obligations, expected remaining processing and
-conditional service information. It omits sampled end times, live robot
-assignment identities, and physical pickup/drop-off states. Publishing a
-complete ERP snapshot after a physical transport completion on an ideal
-channel would reveal that completion. Trusted integration must send that
-update via the permitted delayed channel; the current package does not
-enforce stage-specific publication schedules itself.
+epoch through the ideal-latency channel. Physical robot and transport reports
+use delayed channels in the workday scenario. The integration compiles only
+the reports delivered by the [information transport](../information-architecture.md).
+An ERP snapshot gives job economics, route obligations, expected remaining
+processing and conditional service information. It omits sampled end times,
+live robot assignment identities and physical pickup or drop-off state.
 
 For each configured source and stream, select the latest delivered report.
 For duplicate entities select the latest generation epoch, preferring the
@@ -264,7 +249,7 @@ load, tentative route, current edge and longitudinal coordinate, along
 with any reported commitment target, occupied edges and continuation.
 Nonphysical buffer members may yield logical occupancy observations
 without fabricated poses. Robot report velocity is projected onto the
-approved edge direction and its transverse residual is checked. Job reports
+directed edge and its transverse residual is checked. Job reports
 are transformed into observed parent economics and eligible requests. The
 local robot's physical handling stage rules out pre-pickup reassignment
 during pickup and drop-off. Active observed production service uses the
@@ -342,7 +327,7 @@ task. When service starts at the dock, the interval begins with the
 terminal task. The allocated handling duration is removed from the job
 tail, so it is charged once. The end marks nominal service clearance and
 does not assert a physical departure after handling. Declared interval
-capacity constraints remain available in the P3.2a lower-level evaluator.
+capacity constraints remain available in the lower-level evaluator.
 
 ## Bounded geometric reuse
 
@@ -374,12 +359,10 @@ holding, lateness and distance cost. Crossing sample means enter eligible
 route legs once. The detailed applicability and terminal approximation
 remain those defined above.
 
-Measurements, explicit forecast examples and limitations appear in
-[P3.2b review](../p3.2b.md). Capacity reporting, controlled fixture order,
-information cadence, indefinite blockage and no-resumption approximations
-do not provide a general liveness or optimality guarantee.
+Capacity constraints, stale observations and limited restart estimates bound
+what the forecast can predict. It establishes neither liveness nor optimality.
 
-## Detailed loaded continuation in P3.3b
+## Detailed loaded continuation
 
 The centralized projection enables `two_leg` for currently observed
 pre-pickup assignments. A detached motion references two immutable

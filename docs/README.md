@@ -1,37 +1,16 @@
-# Project records
+# Technical documentation
 
-Record architecture decisions here as short Markdown notes covering the context, decision, and
-consequences. Keep verification records here with the platform, commands, results, and known gaps.
-
-- [P0.1 development environment and verification](p0.1.md)
-- [P1.1 future-event calendar and benchmark reproduction](p1.1.md)
-- [P1.2 physical trajectory mathematics and verification](p1.2.md)
-- [P1.3 stochastic primitives and independent review report](p1.3.md)
-- [P1.4a preliminary facility and technical review](p1.4a.md)
-- [P1.4b facility finalization and technical review](p1.4b.md)
-- [P1.5 persistence contract and technical review](p1.5.md)
-- [P2.1a authoritative DES core and technical review](p2.1a.md)
-- [Engineering register](engineering-register.md)
-- [P2.1b milestone progress](p2.1b-progress.md)
-- [P2.1b physical execution technical review](p2.1b.md)
-- [P2.1c physical execution recording technical review](p2.1c.md)
-- [P2.1c milestone progress](p2.1c-progress.md)
-- [P2.2 offline visualization technical review](p2.2.md)
-- [Pedestrian dynamics mathematical specification](models/pedestrian-dynamics.md)
-- [P2.3a pedestrian trip generation technical review](p2.3a.md)
-- [P2.3b pedestrian execution and calibration review](p2.3b.md)
-- [P2.3b milestone progress](p2.3b-progress.md)
-- [Information architecture scope decision](information-architecture.md)
-- [P2.4a information infrastructure technical review](p2.4a.md)
-- [Production lifecycle and economic model](models/production-economics.md)
-- [P2.4b production technical review](p2.4b.md)
-- [Implementation roadmap](roadmap.md)
-- [Common robot execution model](models/robot-execution.md)
-- [P3.1 technical review](p3.1.md)
-- [P3.1 progress and verification](p3.1-progress.md)
-- [P3.1b nominal predictive execution review](p3.1b.md)
-- [Common planning and deterministic forecast model](models/planning-forecast.md)
-- [P3.2 technical review](p3.2.md)
-- [P3.2b planning integration and performance review](p3.2b.md)
-- [Centralized hierarchical economic MPC model](models/centralized-empc.md)
-- [P3.3 technical review](p3.3.md)
+| Area | Reference |
+| --- | --- |
+| System integration, facility geometry, event semantics, telemetry and replay | [System and simulation](system.md) |
+| Production, deadlines and realized cost | [Production lifecycle and economics](models/production-economics.md) |
+| Workforce schedules, arrivals and individual pedestrian motion | [Pedestrian dynamics](models/pedestrian-dynamics.md) |
+| Sensing, movement admission and resource arbitration | [Robot execution](models/robot-execution.md) |
+| Observation permissions, delivery and message retention | [Information architecture](information-architecture.md) |
+| Route catalogue, assignment and deterministic forecast | [Common planning model](models/planning-forecast.md) |
+| Fleet-wide optimization and route revision | [Centralized planner](models/centralized-empc.md) |
+| Per-robot decisions and voluntary yielding | [Decentralized planner](models/decentralized-empc.md) |
+| Treatments, paired inference and measurements | [Experimental methodology](experiments.md) · [Offline analysis](../analysis/P4_PRODUCTION_ANALYSIS.md) |
+| Scientific inputs, archived figures and compute accounting | [Reproduction](reproduction.md) · [Cluster execution](scc-execution.md) |
+| Installation, demonstrations and distribution | [Runtime and development](runtime.md) |
+| Test coverage, computational evidence and limitations | [Verification and limitations](engineering-register.md) |

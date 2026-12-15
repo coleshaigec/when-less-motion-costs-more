@@ -2,15 +2,10 @@
 
 ## Nominal synthetic experimental configuration
 
-The researcher accepted P2.3b and froze the existing configuration below
-as the nominal synthetic experimental baseline. This freeze covers workforce
-size and initialization, the timetable, OD rules and departure rates, the
-CTMC, walking-speed distribution, and behavioral rates. The parameters remain
-configurable for explicitly identified sensitivity analyses. Record any
-variation in experiment provenance. The nominal values are synthetic and
-retain their documented calibration limitations.
-
-## Approved structure and defaults
+The nominal experimental configuration uses a synthetic workforce size,
+initialization, timetable, origin–destination rules, modulation, departure
+rates, walking speeds and behavioral rates. These parameters require
+empirical calibration before facility prediction.
 
 Time \(t\) is elapsed seconds from 07:00. The factory operates throughout breaks.
 The schedule governs pedestrian initiation independently of production or robot
@@ -77,7 +72,7 @@ Draw \(Z(0)\) from \(\pi\). The defaults satisfy \(\pi Q=0\),
 \(\sum_z\pi_z=1\) and \(\pi c=1\). Holding times are exponential at rates
 \(-Q_{zz}\), with expected durations 120 and 60 seconds. The generator and
 state space remain fixed across the workday, including timetable changes.
-The CTMC modulates initiation only (ENG-013).
+The CTMC modulates initiation only.
 
 For timetable regime \(\sigma(t)\),
 \[
@@ -108,10 +103,10 @@ positive origin. Within-support destination draws use uniform integer indices.
 The timetable starts at zero and uses contiguous finite intervals. Two-state
 stationarity uses relative flow-balance tolerance \(10^{-12}\); the default
 unit mean multiplier is verified, while calibrated multipliers can change it.
-The accepted P1.3 sampler rejects unrepresentable rates or nonadvancing
+The stochastic sampler rejects unrepresentable rates or nonadvancing
 timestamps. Very disparate finite rates can underflow in binary64.
 
-A caller owns the replication streams. P1.3 derives them from a root seed
+A caller owns the replication streams. The stream factory derives them from a root seed
 and optional stable replication substream identifiers. Stable names are
 pedestrian.modulation, pedestrian.candidates, pedestrian.acceptance,
 pedestrian.origin and pedestrian.destination. Initialization and evolution
@@ -135,7 +130,7 @@ each draw a new speed. Intermediate waypoints retain speed and change direction.
 Final arrival removes the pedestrian and credits the workforce trip.
 An exponential pause has unbounded support, so there is no deterministic
 crossing-clearance deadline. There is no lateral motion, backward deviation,
-pedestrian interaction or robot-induced behavior. Lifecycle and applicable motion generation are validated as described below (ENG-017).
+pedestrian interaction or robot-induced behavior. Lifecycle and applicable motion generation are validated as described below.
 
 ## Computational realization
 
@@ -169,7 +164,7 @@ same-precedence ties. At an intermediate waypoint tie, the behavioral
 transition acts on the new edge. At final arrival the physical identity is
 removed and the corresponding trip credits \(n_{g_p}\) immediately, so
 a same-time candidate uses the new count. Candidates have one-item lookahead
-and unchanged P2.3a candidate/acceptance/mark streams. Rejections use normal
+and separate candidate, acceptance and mark streams. Rejections use normal
 DES boundaries and do not create a physical identity.
 
 Physical installation increments the trajectory generation, invalidating
@@ -182,7 +177,7 @@ pedestrian identity are joined by the active behavior state and recorded
 explicitly in the workforce ledger.
 
 For root seed \(r\) with replication key \(k\) and stable trip \(j\),
-P1.3 constructs streams from \((r,\mathrm{name},k\mathbin{\|}(j))\).
+The stream factory constructs streams from \((r,\mathrm{name},k\mathbin{\|}(j))\).
 Names are pedestrian.walking_speed, pedestrian.walking_behavior and
 pedestrian.pause_duration. Each instance is retained for the trip and
 released at actual completion. Other entity events, diagnostics, recording,

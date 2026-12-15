@@ -38,9 +38,9 @@ help:
 		'make smoke      Run the two-run smoke (BUNDLE or MANIFEST and CATALOGUE)' \
 		'make experiment Run MANIFEST with CATALOGUE into OUTPUT (WORKERS defaults to 1)' \
 		'                RETRY=1 resumes noncomplete attempts, ACK_FULL_CAMPAIGN=1 permits the full campaign' \
-		'make status     Count run states under OUTPUT' \
+		'make status     Read recorded run states under OUTPUT' \
 		'make analyze    Analyze BATCH from OUTPUT into a fresh ANALYSIS_OUTPUT' \
-		'make figures    Run the figure entrypoint in BUNDLE with FIGURE_PYTHON' \
+		'make figures    Regenerate figures from BUNDLE with its FIGURE_PYTHON' \
 		'make build      Build the development image' \
 		'make shell      Open a Bash shell in the development container' \
 		'make format     Apply Ruff formatting to source and tests' \

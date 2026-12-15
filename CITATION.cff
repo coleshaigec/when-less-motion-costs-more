@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it using this metadata."
+type: software
+title: "When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets"
+authors:
+  - family-names: Shaigec
+    given-names: Cole H.
+    affiliation: Boston University
+repository-code: "https://github.com/coleshaigec/when-less-motion-costs-more"
+preferred-citation:
+  type: generic
+  title: "When Less Motion Costs More: Economic Coordination of Industrial Robot Fleets"
+  authors:
+    - family-names: Shaigec
+      given-names: Cole H.
+      affiliation: Boston University
+  year: 2026
